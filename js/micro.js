@@ -10,7 +10,7 @@ float h1(vec3 p){p=fract(p*.3183099+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y
 float n3(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);return mix(mix(mix(h1(i),h1(i+vec3(1,0,0)),f.x),mix(h1(i+vec3(0,1,0)),h1(i+vec3(1,1,0)),f.x),f.y),mix(mix(h1(i+vec3(0,0,1)),h1(i+vec3(1,0,1)),f.x),mix(h1(i+vec3(0,1,1)),h1(i+vec3(1,1,1)),f.x),f.y),f.z);}
 float fb(vec3 p){return n3(p)*.55+n3(p*2.1)*.28+n3(p*4.3)*.17;}
 vec3 shade(vec3 al,vec3 n,vec3 v,float ao){float d=dot(n,uKey);vec3 c=al*(vec3(2.1,2.0,1.85)*mix(max(d,0.),d*.5+.5,.35)+mix(vec3(.16,.17,.15),vec3(.40,.46,.50),n.y*.5+.5))*ao;
- c+=al*vec3(1.2,1.5,.6)*uTrans*pow(max(1.-abs(dot(n,v)),0.),1.5);vec3 h=normalize(uKey+v);float g=exp2(10.*(1.-uRough)+1.);c+=vec3(.55)*pow(max(dot(n,h),0.),g)*(g+8.)/40.*(1.-uRough)*ao;return c+vec3(.5,.6,.55)*uRim*pow(1.-max(dot(n,v),0.),3.);}
+ c+=al*vec3(1.2,1.5,.6)*uTrans*pow(max(1.-abs(dot(n,v)),0.),1.5);vec3 h=normalize(uKey+v);float g=exp2(10.*(1.-uRough)+1.);c+=vec3(.55)*pow(max(dot(n,h),0.),g)*(g+8.)/40.*(1.-uRough)*ao;return c+vec3(.5,.6,.55)*uRim*pow(clamp(1.-dot(n,v),0.,1.),3.);}
 `;
 const VS = HEAD + /* glsl */`attribute vec4 iP,iQ; attribute vec4 iS; varying vec3 vP,vN,vL; varying vec4 vS; varying vec2 vUv; uniform float uWob;
 vec3 qr(vec4 q,vec3 v){return v+2.*cross(q.xyz,cross(q.xyz,v)+q.w*v);}
@@ -28,7 +28,7 @@ void main(){if(dot(uClip.xyz,vP)>uClip.w)discard;vec3 v=normalize(cameraPosition
  BODY
  vec3 col=shade(al,n,v,ao);float fogK=smoothstep(uFog.x,uFog.y,length(cameraPosition-vP));col=mix(col,uBg,fogK);
 #ifdef ALPHA
- a=mix(a,min(1.,a*4.+.25),pow(1.-abs(dot(n,v)),2.));a*=(1.-fogK)*uFade;gl_FragColor=vec4(col*a,a);
+ a=mix(a,min(1.,a*4.+.25),pow(max(1.-abs(dot(n,v)),0.),2.));a*=(1.-fogK)*uFade;gl_FragColor=vec4(col*a,a);
 #else
  gl_FragColor=vec4(col,1.);
 #endif
@@ -73,8 +73,8 @@ void main(){vec3 v=normalize(cameraPosition-vP),n=normalize(vN);bool under=dot(n
  al=mix(al,al*vec3(1.25,.9,.5),smoothstep(.62,.78,fb(vec3(p*55.,9.)))*.35);al*=mix(1.,.74+.45*smoothstep(0.,.35,cell),cz);if(under)al=mix(al,vec3(.10,.17,.07),.6);
  float ndl=dot(nn,uSun);vec3 sunC=vec3(3.3,3.0,2.5);float sh=1.;vec3 c=al*(sunC*max(ndl,0.)+mix(vec3(.14,.17,.09),vec3(.45,.51,.70),nn.y*.5+.5));
  if(under){float th=1.-.55*w.x-.3*w.y;c+=al*vec3(1.8,2.4,.4)*sunC*sat1(-dot(nn,uSun)+.1)*.55*th;}
- vec3 h=normalize(uSun+v);float nh=max(dot(nn,h),0.);float ro=.34+.18*q2;float a2=ro*ro*ro*ro;float D=a2/(PI*pow(nh*nh*(a2-1.)+1.,2.));c+=sunC*min(D,7.)*.030*max(ndl,0.);
- float fr=.03+.6*pow(1.-max(dot(nn,v),0.),5.);vec3 r=reflect(-v,nn);c+=mix(vec3(.08,.12,.05),vec3(.55,.62,.78),smoothstep(-.2,.5,r.y))*fr*.8;gl_FragColor=vec4(c,1.);}`.replace('vec2 h2(', 'float sat1(float x){return clamp(x,0.,1.);}\nvec2 h2(');
+ vec3 h=normalize(uSun+v);float nh=max(dot(nn,h),0.);float ro=.34+.18*q2;float a2=ro*ro*ro*ro;float D=a2/(PI*pow(max(nh*nh*(a2-1.)+1.,1e-6),2.));c+=sunC*min(D,7.)*.030*max(ndl,0.);
+ float fr=.03+.6*pow(clamp(1.-dot(nn,v),0.,1.),5.);vec3 r=reflect(-v,nn);c+=mix(vec3(.08,.12,.05),vec3(.55,.62,.78),smoothstep(-.2,.5,r.y))*fr*.8;gl_FragColor=vec4(c,1.);}`.replace('vec2 h2(', 'float sat1(float x){return clamp(x,0.,1.);}\nvec2 h2(');
 
 function leafStage() {
   const S = new Stage('leaf', 1, 3, .0016), P = [], N = [], T = [], K = [], I = [], r = rng(12);
