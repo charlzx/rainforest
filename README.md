@@ -10,7 +10,7 @@ The page has no build step, but it must be served over HTTP:
 python3 -m http.server 8000
 ```
 
-Then open http://localhost:8000. It needs WebGL 2 and an internet connection, because three.js and the fonts load from CDNs.
+Then open http://localhost:8000. It needs WebGL 2. The fonts load from Google Fonts, and the page falls back to system fonts without them.
 
 ## Layout
 
@@ -22,6 +22,7 @@ Then open http://localhost:8000. It needs WebGL 2 and an internet connection, be
 - `js/micro.js`: leaf, tissue, cell, chloroplast, membrane, protein, molecule, atom
 - `js/common.js`, `post.js`: shared shaders, loading, bloom and tone mapping
 - `assets/`: textures, meshes, terrain and molecular data
+- `vendor/three/`: three.js 0.170.0 and its MIT licence
 - `tools/assets/`: scripts that generate everything in `assets/`
 
 ## Accuracy
