@@ -122,7 +122,7 @@ void main(){ float c=cos(iB.x),s=sin(iB.x); mat3 R=mat3(c,0.,s,0.,1.,0.,-s,0.,c)
 const HEAD = /* glsl */`varying vec3 vP,vN; varying vec2 vUv; varying vec4 vX,vB; varying vec2 vF; uniform float uOut;
 void fadeOut(bool a2c){
 #ifndef BAKE
- if(vP.y<uClipY)discard; 
+ if(vP.y<uClipY||vP.y>uClipTop)discard;
 #endif
 }
 mat3 frame(vec3 n,vec3 p,vec2 uv){vec3 a=dFdx(p),b=dFdy(p);vec2 c=dFdx(uv),d=dFdy(uv);vec3 q=cross(b,n),r=cross(n,a);vec3 T=q*c.x+r*d.x,B=q*c.y+r*d.y;float k=inversesqrt(max(max(dot(T,T),dot(B,B)),1e-20));return mat3(T*k,B*k,n);}
@@ -146,7 +146,7 @@ const LEAF = HEAD + /* glsl */`uniform sampler2D uLd,uLn; void main(){
 #ifdef SHADOW
  gl_FragColor=vec4(1.);
 #else
- vec3 v=normalize(cameraPosition-vP);vec3 g=normalize(cross(dFdx(vP),dFdy(vP)));
+ vec3 v=normalize(cameraPosition-vP);vec3 g=cross(dFdx(vP),dFdy(vP));g/=max(length(g),1e-20);
 #ifdef BAKE
  v=uVDir.xyz;
 #endif

@@ -14,15 +14,18 @@ export const U = {
   uMap: { value: null }, uDetail: { value: null }, uNoise: { value: null }, uSky: { value: null }, uWave: { value: null },
   uSh0: { value: null }, uSh1: { value: null }, uShM0: { value: new THREE.Matrix4() }, uShM1: { value: new THREE.Matrix4() }, uShR: { value: new THREE.Vector2(70, 600) },
   uShOn: { value: 1 }, uFar: { value: 2400 }, uPass: { value: 0 }, uVDir: { value: new THREE.Vector4(0, 1, 0, 0) }, uSkyYaw: { value: SKY_YAW },
-  uGrid: { value: new THREE.Vector2(9, 0) }
+  uGrid: { value: new THREE.Vector2(9, 0) },
+  // under water: on or off, absorption per metre, colour of the lit water, upper clip height, ripples (x, z, start time, strength)
+  uUnder: { value: 0 }, uWK: { value: new THREE.Vector3(.3, .6, 1.4) }, uWS: { value: new THREE.Vector3(.2, .1, .03) }, uClipTop: { value: 1e4 }, uRing: { value: Array.from({ length: 8 }, () => new THREE.Vector4(0, 0, -99, 0)) }
 };
 
 export const GLSL = /* glsl */`
 precision highp float; precision highp sampler2DArray; precision highp sampler2DShadow;
 uniform vec3 uSun,uSunC,uEye; uniform float uTime,uClipY,uHaze,uFogShade,uShOn,uFar,uPass,uSkyYaw;
-uniform sampler2D uMap,uDetail,uNoise,uSky,uWave; uniform sampler2DShadow uSh0,uSh1; uniform mat4 uShM0,uShM1; uniform vec2 uShR; uniform vec4 uVDir;
+uniform sampler2D uMap,uDetail,uNoise,uSky,uWave; uniform sampler2DShadow uSh0,uSh1; uniform mat4 uShM0,uShM1; uniform vec2 uShR; uniform vec4 uVDir; uniform float uUnder,uClipTop; uniform vec3 uWK,uWS; uniform vec4 uRing[8];
 #define PI 3.14159265
 float sat(float x){return clamp(x,0.,1.);}
+float sq(float x){return x*x;} // pow() is undefined for negative numbers
 float gRel=0.; // set by foliage so a crown is judged against its own height, not the average canopy
 float hash(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
 float ign(vec2 p){return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715))));}
@@ -53,6 +56,10 @@ vec4 fogOf(vec3 p){vec3 r=p-cameraPosition;float d=length(r);vec3 v=r/max(d,1e-4
   float f=1.-exp(-od);vec3 c=hazeCol(v);c*=mix(uFogShade,1.,smoothstep(120.,900.,d));return vec4(c,f);}
 vec3 waterK(vec4 m){vec3 riv=vec3(1.7,1.55,2.3),sw=vec3(.75,1.7,4.2),se=vec3(.55,.42,.6);vec3 k=mix(riv,sw,m.z);return mix(k,se,smoothstep(-5.,-8.,m.x)*(1.-m.z));}
 vec3 waterS(vec4 m){vec3 riv=vec3(.052,.056,.026),sw=vec3(.0058,.0037,.0014),se=vec3(.020,.050,.046);vec3 k=mix(riv,sw,smoothstep(.05,.5,m.z));k=mix(k,vec3(.058,.06,.032),m.w*.8);return mix(k,se,smoothstep(-5.,-8.,m.x)*(1.-m.z));}
+// the moving net of light that a rippled surface throws on the bed
+float caustic(vec3 p){vec2 w=p.xz-uSun.xz/uSun.y*.75*p.y;float t=uTime*.55+23.;vec2 q=mod(w*6.3,6.28318)-250.,i=q;float c=1.;for(int n=0;n<4;n++){float a=t*(1.-3.5/float(n+1));i=q+vec2(cos(a-i.x)+sin(a+i.y),sin(a-i.y)+cos(a+i.x));c+=1./length(vec2(q.x/(sin(i.x+a)/.005),q.y/(cos(i.y+a)/.005)));}c=1.17-pow(c/4.,1.4);return mix(.75,.58+pow(abs(c),6.)*1.05*smoothstep(.2,.7,texture(uNoise,w*.11+t*.01).b),smoothstep(0.,-.35,p.y));}
+vec3 waterBack(vec3 d){float s=max(dot(d,normalize(vec3(uSun.x*.75,uSun.y,uSun.z*.75))),0.);return uWS*(.30+.95*smoothstep(-.7,.75,d.y)+.75*pow(s,5.))*exp(-uWK*min(abs(cameraPosition.y),4.)*.45);}
+vec2 rings(vec2 x){vec2 g=vec2(0.);for(int i=0;i<8;i++){vec4 r=uRing[i];float a=uTime-r.z;if(a<0.||a>4.)continue;vec2 c=x-r.xy;float q=length(c),w=exp(-sq((q-a*.42)*(7.-a)))*exp(-a*.9)*r.w;g+=c/max(q,.01)*sin((q-a*.42)*38.)*w*.22;}return g;}
 // light a surface: albedo, normal, view vector, position, ambient occlusion, light through the leaf, roughness, specular strength
 vec3 lit(vec3 al,vec3 n,vec3 v,vec3 p,float ao,float tr,float ro,float sp){
   float cov;float s=shadow(p,n,cov);float o=occl(p);s*=mix(mix(1.,.06,smoothstep(.15,.8,o)),1.,cov);
@@ -60,13 +67,16 @@ vec3 lit(vec3 al,vec3 n,vec3 v,vec3 p,float ao,float tr,float ro,float sp){
   vec3 c=al*(uSunC*max(ndl,0.)*s*(.35+.65*ao)+am);
   c+=al*vec3(1.35,1.75,.45)*tr*(uSunC*sat(-ndl*.75+.25)*s*(.3+.7*ao)+am*.35);
   vec3 h=normalize(uSun+v);float a=ro*ro,a2=a*a,nh=max(dot(n,h),0.),q=nh*nh*(a2-1.)+1.;
-  float D=a2/(PI*q*q),F=.04+.96*pow(1.-max(dot(h,v),0.),5.);
+  float D=a2/(PI*q*q),F=.04+.96*pow(sat(1.-dot(h,v)),5.);
   float vis=.25/mix(max(dot(n,v),.05),1.,.4);
   c+=uSunC*PI*min(D,40.)*F*vis*max(ndl,0.)*s*sp*ao;
-  float fr=.04+.5*pow(1.-max(dot(n,v),0.),5.)*(1.-ro);vec3 rr=reflect(-v,n);
+  float fr=.04+.5*pow(sat(1.-dot(n,v)),5.)*(1.-ro);vec3 rr=reflect(-v,n);
   c+=mix(vec3(.10,.14,.06),vec3(.50,.56,.70),sat(rr.y*.6+.55))*fr*sp*ao*mix(1.,.14,o);
+  if(uUnder>.5&&p.y<0.)c*=exp(uWK*p.y*.8)*caustic(p)*mix(vec3(1.),uWS/max(uWS.r,max(uWS.g,uWS.b)),.68);
   return c;}
 vec3 finish(vec3 c,vec3 p){
+  if(!(c.r+c.g+c.b<1e5))c=vec3(0.); // one invalid pixel would spread through blurred reflections and bloom
+  if(uUnder>.5){vec3 r=p-cameraPosition;float d=length(r);return mix(waterBack(r/max(d,1e-4)),c,exp(-uWK*d));}
   if(p.y<0.&&cameraPosition.y>0.){ // seen through water: absorbed and scattered along the refracted path
     vec4 m=mapAt(p.xz);vec3 r=normalize(p-cameraPosition);float vy=sqrt(1.-(1.-r.y*r.y)/1.77);vec3 q=vec3(p.x,0.,p.z)-vec3(r.x,0.,r.z)/max(-r.y,.08)*p.y*.0;
     float o=occl(q),cv;float sh=shadow(q,vec3(0.,1.,0.),cv);sh*=mix(mix(1.,.06,smoothstep(.15,.8,o)),1.,cv);
