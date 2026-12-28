@@ -21,6 +21,7 @@ Then open http://localhost:8000. It needs WebGL 2 and an internet connection, be
 - `js/micro.js`: leaf, tissue, cell, chloroplast, membrane, protein, molecule, atom
 - `js/common.js`, `post.js`: shared shaders, loading, bloom and tone mapping
 - `assets/`: textures, meshes, terrain and molecular data
+- `tools/assets/`: scripts that generate everything in `assets/`
 
 ## Accuracy
 
