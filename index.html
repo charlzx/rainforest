@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Rainforest to atom</title>
+<meta name="claude:search" content="An interactive 3D African rainforest. Scroll to zoom without a break from above the canopy into one leaf, a cell, a chloroplast, a protein and a single magnesium atom, or fly to the forest floor, river, blackwater swamp, mangrove and estuary. Photographic foliage and water with clear labels. A powers-of-ten explorer for rainforest ecology and plant biology.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya:wght@500;700&family=Alegreya+Sans:wght@400;500;700&display=swap">
+<style>
+:root{color-scheme:dark;--ink:#f3f6ea;--dim:#cfd8c3;--deep:#0a130b;--bark:#f08a4b;--glass:rgba(8,17,9,.62);--t:env(safe-area-inset-top,0px);--b:env(safe-area-inset-bottom,0px);--l:env(safe-area-inset-left,0px);--r:env(safe-area-inset-right,0px)}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0;overflow:hidden;background:var(--deep);color:var(--ink);font:500 17px/1.45 "Alegreya Sans",Candara,"Segoe UI",sans-serif}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}canvas:active{cursor:grabbing}
+button,select{font:inherit;color:inherit;background:none;border:0;cursor:pointer;min-height:44px}
+:focus-visible{outline:3px solid var(--bark);outline-offset:2px}
+h1,h2,h3{font-family:Alegreya,Georgia,serif;font-weight:700;line-height:1.05;margin:0;text-wrap:balance}
+#top{position:fixed;top:0;left:0;right:0;display:flex;gap:12px 20px;align-items:center;padding:calc(12px + var(--t)) calc(16px + var(--r)) 26px calc(24px + var(--l));background:linear-gradient(rgba(6,13,7,.72),rgba(6,13,7,0));pointer-events:none}
+#top>*{pointer-events:auto}
+#places{display:flex;gap:2px;overflow-x:auto;scrollbar-width:none;margin-left:-12px}
+#places button{flex:none;padding:0 12px;white-space:nowrap;border-radius:4px;color:var(--dim)}
+#places button:hover,.tool:hover{color:#fff;background:rgba(255,255,255,.12)}
+#places button[aria-pressed=true]{color:#fff;box-shadow:inset 0 -3px var(--bark);border-radius:4px 4px 0 0}
+#tools{margin-left:auto;display:flex;align-items:center;gap:2px;flex:none}
+.tool{padding:0 12px;border-radius:4px;color:var(--dim)}.tool[aria-pressed=true]{color:#fff;box-shadow:inset 0 -3px var(--bark)}
+select option{background:#122014;color:#fff}
+#panel{position:fixed;left:0;bottom:0;width:min(520px,calc(100% - 170px));padding:60px 60px calc(22px + var(--b)) calc(24px + var(--l));background:radial-gradient(ellipse 100% 100% at 0 100%,rgba(5,11,6,.86) 35%,rgba(5,11,6,.5) 68%,rgba(5,11,6,0) 100%);pointer-events:none}
+#title{font-size:clamp(30px,4vw,44px)}
+#scale{margin:7px 0 9px;color:var(--bark);font-weight:700;font-variant-numeric:tabular-nums}
+#body{margin:0;max-width:44ch;text-shadow:0 1px 3px #000}
+#hint{margin:10px 0 0;color:var(--dim);font-size:15px}
+#ruler{position:fixed;right:0;top:calc(84px + var(--t));bottom:calc(28px + var(--b));width:calc(136px + var(--r));touch-action:none;cursor:pointer;background:linear-gradient(to left,rgba(6,13,7,.62),rgba(6,13,7,0))}
+#track{position:absolute;right:calc(22px + var(--r));top:14px;bottom:14px;width:2px;background:rgba(255,255,255,.42)}
+#track button{position:absolute;right:-8px;top:calc(var(--f)*100%);translate:0 -50%;min-height:30px;padding:0 24px 0 8px;color:var(--dim);font-size:15px;white-space:nowrap;text-shadow:0 1px 3px #000}
+#track button::after{content:"";position:absolute;right:5px;top:50%;width:9px;height:2px;margin-top:-1px;background:var(--ink)}
+#track button:hover{color:#fff}#track button.on{color:#fff;font-weight:700}
+#thumb{position:absolute;left:50%;top:calc(var(--f)*100%);width:20px;height:20px;margin:-10px;border-radius:50%;background:var(--bark);border:3px solid #fff;pointer-events:none}
+body[data-mode=place] #thumb{opacity:.35}
+#labels{position:fixed;inset:0;pointer-events:none;overflow:hidden}
+.lab i{position:absolute;left:0;top:0;height:1.5px;background:rgba(255,255,255,.85);transform-origin:0 50%}
+.lab i::before{content:"";position:absolute;left:-3px;top:-2.5px;width:6px;height:6px;border-radius:50%;background:#fff}
+.lab b{position:absolute;left:0;top:0;max-width:210px;width:max-content;padding:3px 9px 4px;font-weight:500;font-size:15px;line-height:1.22;background:var(--glass);border-radius:3px}
+#labels,#top,#panel,#ruler{opacity:0;transition:opacity .8s}.ready #labels,.ready #top,.ready #panel,.ready #ruler{opacity:1}
+#load{position:fixed;inset:0;display:grid;place-content:center;gap:16px;padding:24px;text-align:center;background:radial-gradient(ellipse at 50% 30%,#24482a,#0a130b 75%);transition:opacity 1.1s,visibility 0s 1.1s}
+#load h1{font-size:clamp(38px,7vw,52px)}#load p{margin:0;color:var(--dim)}.ready #load{opacity:0;visibility:hidden}
+#bar{height:5px;width:min(320px,76vw);margin:auto;border-radius:3px;background:linear-gradient(var(--bark),var(--bark)) 0 0/calc(var(--p,0)*100%) 100% no-repeat rgba(255,255,255,.2)}
+dialog{border:0;padding:0;width:min(720px,calc(100% - 24px));max-height:min(86vh,860px);background:#f4f6ec;color:#17210f;border-radius:6px;font-weight:400}
+dialog::backdrop{background:rgba(3,8,4,.66)}dialog>div{padding:26px clamp(18px,5vw,40px) 34px}dialog h2{font-size:34px}dialog h3{font-size:22px;margin:24px 0 5px}dialog p{margin:0 0 9px;max-width:66ch}dialog a{color:#9a3d08}
+#nc{position:sticky;top:0;float:right;margin:10px 10px 0 0;padding:0 16px;background:#17210f;color:#fff;border-radius:4px;z-index:2}
+#tip{position:fixed;top:calc(74px + var(--t));left:50%;translate:-50% 0;background:var(--glass);padding:8px 14px;border-radius:4px;width:max-content;max-width:calc(100% - 32px)}#tip[hidden]{display:none}
+@media(max-width:760px){
+ #top{flex-wrap:wrap;gap:0;padding:calc(6px + var(--t)) 12px 20px 16px}#places{order:2;width:100%}#tools{margin:0 0 0 -12px}
+ #ruler{left:0;right:0;top:auto;bottom:0;width:auto;height:calc(72px + var(--b));background:linear-gradient(rgba(6,13,7,.0),rgba(6,13,7,.85) 40%)}
+ #track{left:26px;right:26px;top:26px;bottom:auto;width:auto;height:2px}#track button{top:0;right:auto;left:calc(var(--f)*100%);translate:-50% -50%;padding:0;width:26px;min-height:44px}
+ #track button::after{right:12px;width:2px;height:9px;margin-top:-4px}#track button span{display:none}#track button.on span{display:block;position:absolute;top:32px;left:50%;translate:-50% 0}#track button:last-of-type.on span{left:auto;right:0;translate:0 0}#track button:first-of-type.on span{left:0;translate:0 0}
+ #thumb{top:50%;left:calc(var(--f)*100%)}
+ #panel{width:100%;padding:46px 18px calc(82px + var(--b));font-size:16px;background:linear-gradient(rgba(5,11,6,0),rgba(5,11,6,.82) 45%)}#title{font-size:32px}#hint{display:none}#body{max-width:none;font-size:16px;line-height:1.35}#scale{margin:4px 0 5px}.lab b{max-width:150px}
+}
+@media(max-height:560px){#body,#hint{display:none}}
+@media(min-width:761px) and (max-width:1000px){#top{flex-wrap:wrap}#tools{margin:0 0 0 -12px;order:2}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<canvas id="view" aria-label="Interactive 3D rainforest"></canvas>
+<div id="labels" aria-hidden="true"></div>
+<nav id="top" aria-label="Views"><div id="places"></div><div id="tools"><button class="tool" id="lb" type="button" aria-pressed="true">Labels</button><button class="tool" id="nb" type="button">About</button><select class="tool" id="quality" aria-label="Picture quality"><option value="low">Low detail</option><option value="medium">Medium detail</option><option value="high">High detail</option></select></div></nav>
+<div id="tip" hidden>Running slowly here. Low detail will be smoother.</div>
+<section id="panel" aria-live="polite"><h1 id="title"></h1><p id="scale" aria-live="off"></p><p id="body"></p><p id="hint"></p></section>
+<div id="ruler" role="slider" tabindex="0" aria-label="Zoom scale" aria-orientation="vertical" aria-valuemin="-3" aria-valuemax="10.4" aria-valuenow="-2.4"><div id="track"><div id="thumb"></div></div></div>
+<dialog id="notes"><button id="nc" type="button">Close</button><div>
+<h2>How this was built</h2>
+<h3>What is measured</h3>
+<p>The light-harvesting protein and the chlorophyll use the published crystal coordinates of spinach LHCII, <a href="https://www.rcsb.org/structure/1RWT">PDB entry 1RWT</a>, solved at 2.72 ångström. Tree sizes and leaf shapes for <a href="https://plantuse.plantnet.org/en/Aucoumea_klaineana_(PROTA)">okoumé</a>, <a href="https://plantuse.plantnet.org/en/Raphia_hookeri_(PROTA)">raphia</a>, <a href="https://plantuse.plantnet.org/en/Uapaca_guineensis_(PROTA)">uapaca</a> and <a href="https://plantuse.plantnet.org/en/Avicennia_germinans_(PROTA)">avicennia</a> follow the PROTA flora.</p>
+<h3>What is modelled</h3>
+<p>The landscape is invented. Its zones stand closer together than they usually do, so that one river can link them. The leaf interior, cell and chloroplast are typical arrangements drawn to scale, not a scan of okoumé. The electron cloud is calculated from textbook shell sizes (Slater's rules), not measured.</p>
+<h3>What is a stand-in</h3>
+<p>Leaf surfaces, bark, soil and sky are photographs of real materials from other places, arranged to match African species. The low plants on the forest floor are scans of related or similar tropical houseplants. No scan of okoumé foliage was available.</p>
+<h3>What is missing</h3>
+<p>Grey parrots cross the canopy, but there are no elephants, gorillas or other large animals. A simple model of one would look false beside the plants.</p>
+<h3>Sources</h3>
+<p>Photographic materials and plant scans: <a href="https://polyhaven.com">Poly Haven</a> and <a href="https://ambientcg.com">ambientCG</a>, both CC0. Rendering uses <a href="https://threejs.org">three.js</a>.</p>
+</div></dialog>
+<div id="load"><h1>Rainforest to atom</h1><p id="msg" role="status">Loading</p><div id="bar"></div></div>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"}}</script>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
