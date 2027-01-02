@@ -58,17 +58,72 @@ dialog::backdrop{background:rgba(3,8,4,.66)}dialog>div{padding:26px clamp(18px,5
 @media(max-height:560px){#body,#hint{display:none}}
 @media(min-width:761px) and (max-width:1000px){#top{flex-wrap:wrap}#tools{margin:0 0 0 -12px;order:2}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+
+#modes,#flight,#stage,#lift,#stick{background:rgba(9,23,17,.86);border:1px solid #ffffff38;border-radius:24px}
+#modes{display:flex;flex:none;padding:3px}
+#modes button{padding:0 14px;border-radius:24px;min-height:38px}
+#modes [aria-pressed=true]{background:#e2efcd;color:#102617;font-weight:700}
+#flight{position:fixed;right:16px;top:52%;transform:translateY(-50%);display:flex;flex-direction:column;align-items:center;padding:4px 8px 14px;gap:6px;font-size:14px;font-variant-numeric:tabular-nums}
+#flight label{display:grid;justify-items:center;gap:8px}
+#height{writing-mode:vertical-lr;direction:rtl;height:clamp(90px,30vh,320px);width:42px;accent-color:var(--bark);margin:0}
+#walk{color:#ecfbd0;font-weight:700;min-width:54px;border-bottom:1px solid #ffffff40}
+#meters{color:#ffad77}
+#touch,#stage,body:not([data-mode=place]) #flight,[data-mode=place] #ruler,body:not(.ready) #flight{display:none}
+@media(max-width:1100px){
+ #top{flex-wrap:wrap;gap:0;padding:8px 14px 20px}
+ #places{order:3;width:100%;margin:4px 0}
+ #tools{margin-left:auto}
+ #ruler{top:120px}
+}
+@media(max-width:760px),(pointer:coarse){
+ .ready[data-mode=place] #touch{display:block}
+ #stick,#lift{position:fixed;bottom:calc(18px + var(--b));touch-action:none;user-select:none}
+ #stick{left:22px;width:106px;height:106px;border-radius:100%;background:#101e1699}
+ #stick i{position:absolute;top:30px;left:30px;width:44px;height:44px;border-radius:50%;background:#f1fae2bc}
+ #lift{right:20px;display:grid}
+ #lift button{width:52px;height:52px;font-size:24px;touch-action:none}
+ [data-mode=place] #panel{bottom:calc(124px + var(--b));padding:28px 16px 10px;width:calc(100% - 80px);background:linear-gradient(transparent,#07120bb0)}
+ [data-mode=place] #body,[data-mode=place] #hint{display:none}
+ #flight{right:6px;padding:0 4px 8px;font-size:13px;top:48%}
+ #height{height:20vh}
+}
+@media(max-width:760px){
+ #top{padding:calc(6px + var(--t)) 8px 14px}
+ #modes button,.tool{padding:0 7px;font-size:14px}
+ #tools{gap:0}
+ #quality{width:74px}
+ #ruler{top:auto}
+ #track button{display:none}
+ .ready[data-mode=zoom] #stage{display:block;position:fixed;bottom:calc(38px + var(--b));left:50%;translate:-50%;padding:0 14px}
+ [data-mode=zoom] #panel{padding-bottom:calc(88px + var(--b))}
+}
+@media(max-width:365px){#top{padding-inline:2px}#modes button,.tool{padding:0 4px}#quality{width:54px}}
+@media(max-height:560px){
+ #flight label,#bearing,[data-mode=place] #panel{display:none}
+ #flight{top:42%}
+}
 </style>
 </head>
 <body>
 <canvas id="view" aria-label="Interactive 3D rainforest"></canvas>
 <div id="labels" aria-hidden="true"></div>
-<nav id="top" aria-label="Views"><div id="places"></div><div id="tools"><button class="tool" id="lb" type="button" aria-pressed="true">Labels</button><button class="tool" id="nb" type="button">About</button><select class="tool" id="quality" aria-label="Picture quality"><option value="low">Low detail</option><option value="medium">Medium detail</option><option value="high">High detail</option></select></div></nav>
+<nav id="top" aria-label="Views"><div id="modes"><button id="explore">Explore</button><button id="science">Science</button></div><div id="places"></div><div id="tools"><button class="tool" id="lb" type="button" aria-pressed="true">Labels</button><button class="tool" id="nb" type="button">About</button><select class="tool" id="quality" aria-label="Picture quality"><option value="low">Low detail</option><option value="medium">Medium detail</option><option value="high">High detail</option></select></div></nav>
+<aside id="flight" aria-label="Exploration">
+  <button id="walk" title="Toggle ground travel (F)">Fly</button>
+  <output id="bearing"></output>
+  <label>Altitude<input type="range" id="height" min="0" max="1000" value="500"></label>
+  <output id="meters"></output>
+</aside>
+<div id="touch">
+  <div id="stick" aria-label="Move"><i></i></div>
+  <div id="lift"><button id="up" aria-label="Ascend">↑</button><button id="down" aria-label="Descend">↓</button></div>
+</div>
+<select id="stage" aria-label="Scientific stage"></select>
 <div id="tip" hidden>Running slowly here. Low detail will be smoother.</div>
 <section id="panel" aria-live="polite"><h1 id="title"></h1><p id="scale" aria-live="off"></p><p id="body"></p><p id="hint"></p></section>
 <div id="ruler" role="slider" tabindex="0" aria-label="Zoom scale" aria-orientation="vertical" aria-valuemin="-3" aria-valuemax="10.4" aria-valuenow="-2.4"><div id="track"><div id="thumb"></div></div></div>
 <dialog id="notes"><button id="nc" type="button">Close</button><div>
-<h2>How this was built</h2>
+<h2>Exploration guide</h2><p>Drag to look around. Scroll or pinch to move. Use WASD to travel, Shift for speed, Space or E to climb, and Ctrl or Q to descend. F switches between ground travel and flight. Enter deep water to swim. R returns to the overlook.</p><p>On touch screens use the left stick to move and the arrows to change height. Choose Science to follow the okoumé leaf down to an atom. Explore returns to your previous viewpoint.</p><h2>How this was built</h2>
 <h3>What is measured</h3>
 <p>The light-harvesting protein and the chlorophyll use the published crystal coordinates of spinach LHCII, <a href="https://www.rcsb.org/structure/1RWT">PDB entry 1RWT</a>, solved at 2.72 ångström. Tree sizes and leaf shapes for <a href="https://plantuse.plantnet.org/en/Aucoumea_klaineana_(PROTA)">okoumé</a>, <a href="https://plantuse.plantnet.org/en/Raphia_hookeri_(PROTA)">raphia</a>, <a href="https://plantuse.plantnet.org/en/Uapaca_guineensis_(PROTA)">uapaca</a> and <a href="https://plantuse.plantnet.org/en/Avicennia_germinans_(PROTA)">avicennia</a> follow the PROTA flora.</p>
 <h3>What is modelled</h3>
