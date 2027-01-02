@@ -12,10 +12,45 @@ python3 -m http.server 8000
 
 Then open http://localhost:8000. It needs WebGL 2. The fonts load from Google Fonts, and the page falls back to system fonts without them.
 
+## Explore the world
+
+Start at the overlook. Drag to look around, double-click or double-tap to face a point, and scroll or pinch to move. The altitude slider measures height above the ground or water. On phones, use the left stick to travel and the arrows to ascend or descend. Open Guide for picture quality and fullscreen controls.
+
+| Action | Keyboard |
+| --- | --- |
+| Travel | WASD or arrow keys |
+| Ascend / descend | E / Q or Space / Ctrl |
+| Accelerate | Hold Shift |
+| Toggle walking and flying | F |
+| Return to the overlook | R |
+| Open map | M |
+| Toggle labels / controls | L / H |
+
+Walking follows the terrain and switches to swimming in deep water. Descend to dive. The map supports instant travel to eight stops, flight to an arbitrary point, and one saved viewpoint. The last exploration position and preferences are stored in this browser. URL fragments such as `#river` select destinations, without sharing precise camera coordinates.
+
+Choose Science to zoom through ten scales, or select the okoumé marker near the overlook to enter the leaflet directly. Return with Explore. Only the okoumé has a microscopic journey. Tap labels to read their habitat or stage notes.
+
+## Checks
+
+Run these from the repository root with Node 22.18 or later. The Python tests use Playwright and Chromium with the HTTP server above running on port 8000.
+
+```sh
+node tests/baseline.mjs
+node tests/movement.mjs
+node tests/deployment.mjs
+SITE=http://127.0.0.1:8000/ python tests/navigation.py
+SITE=http://127.0.0.1:8000/ python tests/webgl.py
+```
+
+Set `CHROMIUM` for a browser outside `/usr/bin/chromium`. Navigation tests replace the GPU frame and forest population with a lightweight fixture. The WebGL check renders the actual low-detail overlook once and saves a screenshot to `/tmp/rainforest.png`. Software rendering may take several minutes.
+
+The low-detail asset budget is 5 MB excluding scripts, HTML and fonts. Measure frame rates separately on real devices during movement, habitat changes and science transitions. Targets are 30 fps on mobile and 60 fps on desktop.
+
 ## Layout
 
 - `index.html`: page and interface
 - `js/main.js`: camera, zoom, places, labels
+- `js/explore.js` and `js/map.js`: movement, camera snapshots and interactive terrain overview
 - `js/text.js`: all captions, places and labels
 - `js/world.js`, `forest.js`, `scenery.js`: landscape, trees, water, low plants
 - `js/life.js`: catfish, butterflyfish, mudskippers, bubbles and sunken branches
