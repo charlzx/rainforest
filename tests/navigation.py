@@ -40,6 +40,13 @@ frame = function() {
     page.wait_for_function("S.pos.y < 105")
     page.keyboard.press("r")
     page.wait_for_function("S.pos.y > 150")
+    stick = page.locator("#stick").bounding_box()
+    page.mouse.move(stick['x']+53,stick['y']+14)
+    page.mouse.down()
+    page.wait_for_function("S.pos.z > -99")
+    page.mouse.up()
+    page.keyboard.press("r")
+    page.wait_for_function("S.pos.z === -100")
     page.click("#view",position={"x":100,"y":240})
     page.keyboard.down("w")
     page.wait_for_function("S.pos.z > -99")
@@ -66,6 +73,14 @@ frame = function() {
     for width in [320,390,768,1280]:
         page.set_viewport_size({"width":width,"height":844})
         assert page.evaluate("document.querySelector('#tools').getBoundingClientRect().right <= innerWidth")
+    page.wait_for_function("document.querySelector('#quality').parentNode.id==='tools'")
+    for place in ["understorey","river","swamp","underwater","mangrove","mudflat","estuary","explore"]:
+        page.locator(f'[data-p="{place}"]').click()
+        page.wait_for_function("id=>S.place.id===id",arg=place)
+    page.click("#leaf")
+    page.click("#inside")
+    page.wait_for_function("location.hash==='#leaf' && S.x===S.tx")
+    page.click("#explore")
     page.keyboard.press("h")
     page.click("#restore")
     assert not errors, errors
