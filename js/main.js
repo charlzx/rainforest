@@ -3,7 +3,8 @@ import { THREE, U, mat, bin, json, onProgress, setTotal, clamp, smooth, mix } fr
 import { World } from './world.js';
 import { Post } from './post.js';
 import { buildMicro, MU } from './micro.js';
-import { STAGES, PLACES, TOTAL } from './text.js';
+import { STAGES, PLACES } from './text.js';
+import { TOTAL, LOW } from './sizes.js';
 
 const $ = i => document.getElementById(i), V = THREE.Vector3, D = Math.PI / 180, FOV = 45, TAN = Math.tan(FOV * D / 2), XMAX = 3, XMIN = -10.4;
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches, store = { get: k => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { } } };
@@ -121,7 +122,7 @@ async function start(d = {}) {
     R = new THREE.WebGLRenderer({ canvas: $('view'), antialias: false, powerPreference: 'high-performance' }); R.autoClear = false; R.outputColorSpace = THREE.LinearSRGBColorSpace; R.info.autoReset = true; if (!R.extensions.has('EXT_color_buffer_float') && !R.extensions.has('EXT_color_buffer_half_float')) throw new Error('float');
   } catch (e) { msg.textContent = 'This page needs WebGL 2 with floating-point colour. Try a current version of Chrome, Edge, Firefox or Safari with hardware acceleration on.'; return; }
   try {
-    R.debug.checkShaderErrors = !!window.__dev; setTotal(TOTAL); onProgress((a, b) => prog(.7 * Math.min(1, a / b), 'Loading ' + (a / 1e6).toFixed(1) + ' of ' + (b / 1e6).toFixed(1) + ' MB')); W = new World(R, QN in { low: 1, medium: 1, high: 1 } ? QN : 'medium'); cam = new THREE.PerspectiveCamera(FOV, 1, .1, 14000); mcam = new THREE.PerspectiveCamera(FOV, 1, .1, 100); P = new Post(R); makeBack();
+    R.debug.checkShaderErrors = !!window.__dev; setTotal(QN === 'low' ? LOW : TOTAL); onProgress((a, b) => prog(.7 * Math.min(1, a / b), 'Loading ' + (a / 1e6).toFixed(1) + ' of ' + (b / 1e6).toFixed(1) + ' MB')); W = new World(R, QN in { low: 1, medium: 1, high: 1 } ? QN : 'medium'); cam = new THREE.PerspectiveCamera(FOV, 1, .1, 14000); mcam = new THREE.PerspectiveCamera(FOV, 1, .1, 100); P = new Post(R); makeBack();
     const extra = Promise.all([bin('assets/lhcii.bin'), json('assets/chl.json')]); await W.load(async (f, m) => { prog(.7 + .2 * f, m); await nap(); }); prog(.92, 'Building the cell'); await nap(); micro = buildMicro(...await extra);
     micro.forEach(m => { m.X0 = LX(m.w0 * m.unit); m.X1 = LX(m.w1 * m.unit); }); input(); if (d.x !== undefined) { S.x = S.tx = d.x; S.az = S.taz = d.az || 0; } sizes(); let at = ''; try { at = sessionStorage.getItem('at') || ''; sessionStorage.removeItem('at'); } catch { } if (at && !location.hash) try { history.replaceState(null, '', '#' + at); } catch { } if (d.place) goPlace(d.place, true); else route(true);
     prog(.97, 'Opening the canopy'); await nap(); step(.016); frame(.016); text();

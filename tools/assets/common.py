@@ -1,6 +1,5 @@
 """Paths and helpers shared by the asset scripts."""
 
-import base64
 import json
 import os
 from pathlib import Path
@@ -20,9 +19,8 @@ def out(name):
 
 
 def write_binary(name, data):
-    """Store bytes as base64 inside JSON, the form js/common.js loads."""
-    with open(out(name + ".b64.json"), "w") as f:
-        json.dump(base64.b64encode(data).decode(), f)
+    with open(out(name + ".bin"), "wb") as f:
+        f.write(data)
     print(f"{name}: {len(data):,} bytes")
 
 
