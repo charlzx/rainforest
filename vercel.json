@@ -2,6 +2,6 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
   "installCommand": "",
-  "buildCommand": "pwd; for r in . .. ../..; do if test -f \"$r/js/main.js\"; then mkdir -p dist/assets && cp -R \"$r/index.html\" \"$r/js\" \"$r/vendor\" dist/ && cp \"$r\"/assets/*.* dist/assets/; exit $?; fi; done; exit 1",
+  "buildCommand": "set -e; for r in . .. ../..; do if test -f \"$r/js/main.js\"; then mkdir -p dist/assets; cp -R \"$r/index.html\" \"$r/js\" \"$r/vendor\" dist/; cp \"$r\"/assets/*.* dist/assets/; exit 0; fi; done; exit 1",
   "outputDirectory": "dist"
 }
