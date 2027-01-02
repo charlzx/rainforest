@@ -1,3 +1,4 @@
+import { home, move, stick, snapshot, restore, altitude, heading } from './explore.js';
 // Camera, zoom, places, labels and the frame loop.
 import { THREE, U, mat, bin, json, onProgress, setTotal, clamp, smooth, mix } from './common.js';
 import { World } from './world.js';
@@ -103,14 +104,22 @@ function goZoom(x) {
       goPlace('understorey', true);
     });
   }
-  if (S.mode !== 'zoom') { S.mode = 'zoom'; S.x = x > 1.2 ? x : 2.35; dirty = 9; } S.tx = clamp(x, XMIN, XMAX); hash(); }
+  if (S.mode !== 'zoom') { previous = snapshot(S); S.fly = null; S.vel.set(0,0,0); S.mode = 'zoom'; S.x = x > 1.2 ? x : 2.35; dirty = 9; } S.tx = clamp(x, XMIN, XMAX); hash(); }
 function hash() { const h = S.mode === 'place' ? S.place.id : (STAGES.find(s => S.tx >= s.x1) || STAGES.at(-1)).id; if (location.hash.slice(1) !== h) try { history.replaceState(null, '', '#' + h); } catch { } }
 function anchor(pl) { // tie each label to the nearest matching tree in front of the viewer
   if (pl.lab) return; const f = new V(Math.sin(pl.yaw), 0, Math.cos(pl.yaw)), F = W.forest, p = new V(...pl.pos), out = []; const taken = new Set();
   for (const l of pl.tags) { let b = null, bs = 1e9; if (l.at) { out.push({ t: l.t, p: new V(...l.at) }); continue; } if (l.life) { out.push({ t: l.t, p: W.life[l.life[0]][l.life[1]].p }); continue; } for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const c = F.chunk(Math.floor(p.x / F.C) + i, Math.floor(p.z / F.C) + j, true); for (const t of [...c.m, ...(c.small || [])]) { if (!l.ty.includes(t[7]) || taken.has(t)) continue; const dx = t[0] - p.x, dz = t[2] - p.z, d = Math.hypot(dx, dz), cs = (dx * f.x + dz * f.z) / d; if (d < (l.min || 4) || d > 70 || cs < .86) continue; const s = d + (1 - cs) * 60; if (s < bs) { bs = s; b = t; } } } if (b) { taken.add(b); out.push({ t: l.t, p: new V(b[0], b[1] + l.h * b[3], b[2]) }); } } pl.lab = out;
 }
+const destinations = [home, ...PLACES];
+let previous;
+function resume(data = previous) {
+  if (!restore(S,data,destinations)) return goPlace('explore',true);
+  anchor(S.place);
+  dirty = 9;
+  hash();
+}
 function goPlace(id, cut) {
-  const pl = PLACES.find(p => p.id === id); if (!pl) return; const a = S.mode === 'place' ? S.pos.clone() : cam.position.clone(), dd = cam.getWorldDirection(new V()); if (S.mode !== 'place') { if (S.x < .7) { a.copy(W.top).add(new V(30, 45, -40)); } S.pos.copy(a); S.yaw = S.tyaw = Math.atan2(dd.x, dd.z); S.pitch = S.tpitch = Math.asin(clamp(dd.y, -1, 1)); } S.mode = 'place'; S.place = pl; anchor(pl); S.vel.set(0, 0, 0);
+  const pl = destinations.find(p => p.id === id); if (!pl) return; const a = S.mode === 'place' ? S.pos.clone() : cam.position.clone(), dd = cam.getWorldDirection(new V()); if (S.mode !== 'place') { if (S.x < .7) { a.copy(W.top).add(new V(30, 45, -40)); } S.pos.copy(a); S.yaw = S.tyaw = Math.atan2(dd.x, dd.z); S.pitch = S.tpitch = Math.asin(clamp(dd.y, -1, 1)); } S.mode = 'place'; S.place = pl; S.walk = false; anchor(pl); S.vel.set(0, 0, 0);
   let y = pl.yaw; while (y - S.yaw > Math.PI) y -= 2 * Math.PI; while (y - S.yaw < -Math.PI) y += 2 * Math.PI; const to = new V(...pl.pos);
   const tilt = innerWidth < innerHeight ? pl.tall ?? pl.pitch : pl.pitch; // the text panel covers the lower part of a tall screen
   if (calm || cut) { S.pos.copy(to); S.yaw = S.tyaw = y; S.pitch = S.tpitch = tilt; S.fly = null; dirty = 9; } else S.fly = { a, b: to, y0: S.yaw, y1: y, p0: S.pitch, p1: tilt, u: 0, T: clamp(a.distanceTo(to) / 170, 3.2, 8.5) }; hash();
@@ -119,12 +128,14 @@ const keys = new Set();
 function step(dt) {
   const e = 1 - Math.exp(-dt * 5.5); if (S.mode === 'zoom') { if (!micro) return; S.x += (S.tx - S.x) * (calm ? 1 : 1 - Math.exp(-dt * 3.6)); if (Math.abs(S.tx - S.x) < 1e-4) S.x = S.tx; S.az += (S.taz - S.az) * e; S.el += (S.tel - S.el) * e; const z = (keys.has('ArrowDown') || keys.has('s') ? -1 : 0) + (keys.has('ArrowUp') || keys.has('w') ? 1 : 0); if (z) { S.tx = clamp(S.tx - z * dt * .9, XMIN, XMAX); hash(); } const y = (keys.has('ArrowLeft') || keys.has('a') ? 1 : 0) - (keys.has('ArrowRight') || keys.has('d') ? 1 : 0); S.taz += y * dt * .8; return; }
   if (S.fly) { const f = S.fly; f.u += dt / f.T; const u = clamp(f.u), s = u * u * u * (u * (u * 6 - 15) + 10); S.pos.lerpVectors(f.a, f.b, s); const g = Math.max(W.land.base(S.pos.x, S.pos.z), 0), lift = Math.min(1, f.a.distanceTo(f.b) / 120), low = Math.min(f.a.y, f.b.y) < 60; S.pos.y += (low ? 85 : 30) * lift * Math.pow(Math.sin(Math.PI * clamp(s)), .7); if (lift > .5) S.pos.y = Math.max(S.pos.y, s < .5 ? mix(f.a.y, g + 62, smooth(0, .14, s)) : mix(f.b.y, g + 62, smooth(1, .86, s))); S.yaw = mix(f.y0, f.y1, s); S.pitch = mix(mix(f.p0, f.p1, s), -.30, Math.sin(Math.PI * s) * lift); S.tyaw = S.yaw; S.tpitch = S.pitch; if (u >= 1) S.fly = null; return; }
-  S.yaw += (S.tyaw - S.yaw) * e * 1.6; S.pitch += (S.tpitch - S.pitch) * e * 1.6; const g = Math.max(W.land.height(S.pos.x, S.pos.z), 0), h = S.pos.y - g, sp = S.pos.y < 0 ? .9 : S.place?.low && h < .8 ? .8 : clamp(h * .8, 3.2, 90), f = new V(Math.sin(S.yaw) * Math.cos(S.pitch), Math.sin(S.pitch), Math.cos(S.yaw) * Math.cos(S.pitch)), r = new V(-Math.cos(S.yaw), 0, Math.sin(S.yaw)), a = new V(), K = (...k) => k.some(q => keys.has(q)) ? 1 : 0;
-  a.addScaledVector(f, K('w', 'ArrowUp') - K('s', 'ArrowDown')).addScaledVector(r, K('d', 'ArrowRight') - K('a', 'ArrowLeft')); a.y += K('e') - K('q'); S.vel.addScaledVector(a, sp * dt * 6); S.vel.multiplyScalar(Math.exp(-dt * 4)); const ox = S.pos.x, oz = S.pos.z; S.pos.addScaledVector(S.vel, dt);
-  // stay above ground, inside the landscape, and outside trunks
-  S.pos.x = clamp(S.pos.x, -2600, 2600); S.pos.z = clamp(S.pos.z, -2600, 2600); let hb = W.land.height(S.pos.x, S.pos.z); if (S.pos.y < 0 && hb > -.5) { S.pos.x = ox; S.pos.z = oz; S.vel.multiplyScalar(.5); hb = W.land.height(ox, oz); }
-  const low = S.place?.low && Math.hypot(S.pos.x - S.place.pos[0], S.pos.z - S.place.pos[2]) < 12, g2 = hb < -.75 ? hb + .25 : Math.max(hb, 0) + (low ? .16 : .9); if (S.pos.y < g2) S.pos.y += (g2 - S.pos.y) * Math.min(1, dt * 9); S.pos.y = Math.min(S.pos.y, 620);
-  if (h < 30) { const F = W.forest, c = F.chunks.get(Math.floor(S.pos.x / F.C) + ',' + Math.floor(S.pos.z / F.C)); if (c) for (const t of c.m) { const dx = S.pos.x - t[0], dz = S.pos.z - t[2], d = Math.hypot(dx, dz), q = (t[7] < 6 ? 1.15 : .5) * t[3]; if (d < q && d > 1e-3) { S.pos.x = t[0] + dx / d * q; S.pos.z = t[2] + dz / d * q; } } }
+  S.yaw += (S.tyaw - S.yaw) * e * 1.6; S.pitch += (S.tpitch - S.pitch) * e * 1.6;
+  move(S, W, keys, dt);
+}
+function toggleWalk() {
+  S.fly = null;
+  S.walk = !S.walk;
+  S.vel.set(0,0,0);
+  dirty = 2;
 }
 function input() {
   const c = $('view'), pts = new Map(); let pd = 0; const zoomBy = d => { if (S.mode === 'zoom') { S.tx = clamp(S.tx + d, XMIN, XMAX); hash(); } else { S.fly = null; const h = Math.max(1.5, S.pos.y - Math.max(0, W.land.base(S.pos.x, S.pos.z))); S.vel.addScaledVector(new V(Math.sin(S.yaw) * Math.cos(S.pitch), Math.sin(S.pitch), Math.cos(S.yaw) * Math.cos(S.pitch)), -d * (S.pos.y < 0 || (S.place?.low && S.pos.y < 1) ? 3 : clamp(h * 1.6, 9, 160))); } };
@@ -132,15 +143,25 @@ function input() {
   c.addEventListener('pointerdown', e => { c.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]); if (pts.size === 2) { const [a, b] = [...pts.values()]; pd = Math.hypot(a[0] - b[0], a[1] - b[1]); } });
   c.addEventListener('pointermove', e => { const o = pts.get(e.pointerId); if (!o) return; const dx = e.clientX - o[0], dy = e.clientY - o[1]; pts.set(e.pointerId, [e.clientX, e.clientY]); if (pts.size === 2) { const [a, b] = [...pts.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pd > 0) zoomBy(Math.log10(pd / d) * (S.mode === 'zoom' ? 1.6 : 1.2)); pd = d; return; } const k = 2.4 / Math.min(innerWidth, 900); if (S.mode === 'zoom') { S.taz -= dx * k; S.tel = clamp(S.tel + dy * k * .7, -1.5, 1.5); } else { S.fly = null; S.tyaw += dx * k * .7; S.tpitch = clamp(S.tpitch + dy * k * .7, -1.35, 1.35); } });
   for (const n of ['pointerup', 'pointercancel']) c.addEventListener(n, e => { pts.delete(e.pointerId); pd = 0; });
-  addEventListener('keydown', e => { if (e.ctrlKey || e.metaKey || e.altKey || /SELECT|INPUT/.test(e.target.tagName)) return; const k = e.key.length === 1 ? e.key.toLowerCase() : e.key; if (/^(Arrow|[wasdqe]$)/.test(k)) { if (e.target === ruler) return; keys.add(k); e.preventDefault(); } if (k === 'l') toggle(); if (k === 'Escape') $('notes').close(); }); addEventListener('keyup', e => keys.delete(e.key.length === 1 ? e.key.toLowerCase() : e.key)); addEventListener('blur', () => keys.clear());
+  addEventListener('keydown', e => { if ($('notes').open || e.metaKey || e.altKey || (e.ctrlKey && e.key !== 'Control') || /SELECT|INPUT/.test(e.target.tagName)) return; const k = e.key.length === 1 ? e.key.toLowerCase() : e.key; if (!e.repeat && k === 'f' && S.mode === 'place') toggleWalk();
+    if (k === 'r') goPlace('explore',true);
+    if (k === ' ' && e.target.tagName === 'BUTTON') return;
+    if (/^(Arrow|[wasdqe ]$|Shift$|Control$)/.test(k)) { if (e.target === ruler) return; if (S.mode === 'place' && !['Shift','Control'].includes(k)) S.fly = null; keys.add(k); e.preventDefault(); } if (k === 'l') toggle(); if (k === 'Escape') $('notes').close(); }); addEventListener('keyup', e => keys.delete(e.key.length === 1 ? e.key.toLowerCase() : e.key)); addEventListener('blur', () => keys.clear());
   ruler = $('ruler'); const set = e => { const b = $('track').getBoundingClientRect(), f = b.height > b.width ? (e.clientY - b.top) / b.height : (e.clientX - b.left) / b.width; goZoom(XMAX - clamp(f) * (XMAX - XMIN)); }; let on = false; ruler.addEventListener('pointerdown', e => { if (e.target.closest('button')) return; on = true; ruler.setPointerCapture(e.pointerId); set(e); }); ruler.addEventListener('pointermove', e => on && set(e)); ruler.addEventListener('pointerup', () => on = false); ruler.addEventListener('pointercancel', () => on = false);
   ruler.addEventListener('keydown', e => { const d = { ArrowDown: -.25, ArrowRight: -.25, ArrowUp: .25, ArrowLeft: .25, PageDown: -1, PageUp: 1, Home: 99, End: -99 }[e.key]; if (d) { e.preventDefault(); e.stopPropagation(); goZoom(S.tx + d); } }); ruler.addEventListener('wheel', e => { e.preventDefault(); zoomBy(clamp(e.deltaY, -160, 160) * .00125); }, { passive: false });
   for (const s of STAGES) { const b = document.createElement('button'); b.type = 'button'; b.innerHTML = '<span></span>'; b.firstChild.textContent = s.nav; b.setAttribute('aria-label', 'Zoom to ' + s.nav); b.style.setProperty('--f', (XMAX - s.x) / (XMAX - XMIN)); b._s = s; b.onclick = () => goZoom(s.x); $('track').append(b); stops.push(b); }
-  for (const p of [{ id: 'zoom', nav: 'Zoom into a leaf' }, ...PLACES]) { const b = document.createElement('button'); b.type = 'button'; b.textContent = p.nav; b.dataset.p = p.id; b.onclick = () => p.id === 'zoom' ? goZoom(2.35) : goPlace(p.id); $('places').append(b); }
+  for (const p of destinations) { const b = document.createElement('button'); b.type = 'button'; b.textContent = p.nav; b.dataset.p = p.id; b.onclick = () => goPlace(p.id); $('places').append(b); }
   const toggle = () => { dirty = 1; S.labels = !S.labels; store.set('labels', S.labels ? '1' : '0'); $('lb').setAttribute('aria-pressed', S.labels); }; $('lb').onclick = toggle; $('lb').setAttribute('aria-pressed', S.labels); $('nb').onclick = () => $('notes').showModal(); $('nc').onclick = () => $('notes').close(); $('quality').value = QN; $('quality').onchange = e => { store.set('quality', e.target.value); try { sessionStorage.setItem('at', location.hash.slice(1)); } catch { } location.reload(); };
   addEventListener('hashchange', route); let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(sizes, 120); });
 }
-function route(first) { const h = location.hash.slice(1), s = STAGES.find(q => q.id === h); if (PLACES.some(p => p.id === h)) goPlace(h, first === true); else if (s) { goZoom(s.x); if (first === true) S.x = S.tx; } }
+function readSave(key) {
+  try { return JSON.parse(store.get('forest.'+key)); } catch { return null; }
+}
+function save(key) {
+  const data = S.mode === 'place' ? snapshot(S) : previous;
+  if (data) store.set('forest.'+key,JSON.stringify(data));
+}
+function route(first) { const h = location.hash.slice(1), s = STAGES.find(q => q.id === h); if (destinations.some(p => p.id === h)) goPlace(h, first === true); else if (s) { goZoom(s.x); if (first === true) S.x = S.tx; } else resume(first === true ? readSave('last') : previous); }
 
 const nap = () => new Promise(r => setTimeout(r, 0));
 async function start(d = {}) {
@@ -156,11 +177,14 @@ async function start(d = {}) {
       prog(.92, 'Building the cell');
       await prepareScience();
     }
-    input(); if (d.x !== undefined) { S.x = S.tx = d.x; S.az = S.taz = d.az || 0; } sizes(); let at = ''; try { at = sessionStorage.getItem('at') || ''; sessionStorage.removeItem('at'); } catch { } if (at && !location.hash) try { history.replaceState(null, '', '#' + at); } catch { } if (d.place) goPlace(d.place, true); else route(true);
+    input(); if (d.x !== undefined) { S.x = S.tx = d.x; S.az = S.taz = d.az || 0; } sizes(); let at = ''; try { at = sessionStorage.getItem('at') || ''; sessionStorage.removeItem('at'); } catch { } if (at && !location.hash) try { history.replaceState(null, '', '#' + at); } catch { } previous = readSave('last');
+    addEventListener('pagehide', () => save('last'));
+    if (previous && previous.id === location.hash.slice(1) && !d.place && performance.getEntriesByType('navigation')[0]?.type === 'reload') resume();
+    else if (d.place) goPlace(d.place, true); else route(true);
     prog(.97, 'Opening the canopy'); await nap(); step(.016); frame(.016); text();
   } catch (e) { console.error(e); msg.textContent = 'The forest could not be built: ' + e.message; return; }
   document.body.classList.add('ready'); if (window.__dev) { window.S = S; window.frame = frame; window.W = W; window.text = text; window.micro = micro; window.goPlace = goPlace; window.goZoom = goZoom; window.stepT = step; window.ready = 1; if (window.__dev === 'still') return; }
-  let last = performance.now(), acc = 0, n = 0, slow = 0; const loop = now => { requestAnimationFrame(loop); const ms = now - last; last = now; if (document.hidden || $('notes').open) return; const dt = Math.min(ms / 1000, .1), still = calm && S.x === S.tx && !S.fly && !keys.size && !dirty && Math.abs(S.taz - S.az) + Math.abs(S.tel - S.el) + Math.abs(S.tyaw - S.yaw) + Math.abs(S.tpitch - S.pitch) + S.vel.length() < 1e-3; if (still) return; if (!calm) S.t += dt; step(dt); frame(dt); text();
+  let last = performance.now(), acc = 0, n = 0, slow = 0; const loop = now => { requestAnimationFrame(loop); const ms = now - last; last = now; if (document.hidden || $('notes').open) return; const dt = Math.min(ms / 1000, .1), still = calm && !stick.x && !stick.y && !stick.lift && !W.forest.pending && (S.mode === 'place' || S.x === S.tx) && !S.fly && !keys.size && !dirty && Math.abs(S.taz - S.az) + Math.abs(S.tel - S.el) + Math.abs(S.tyaw - S.yaw) + Math.abs(S.tpitch - S.pitch) + S.vel.length() < 1e-3; if (still) return; if (!calm) S.t += dt; step(dt); frame(dt); text();
     if (ms < 400) { acc += ms; n++; } if (n >= 45) { const a = acc / n; acc = n = 0; if (a > 30 && S.scale > .5) { S.scale = Math.max(.5, S.scale * (a > 55 ? .72 : .86)); S.geo = Math.max(.45, (S.geo || 1) * .85); W.forest.detail(S.geo); sizes(); } else if (a > 60 && ++slow === 2 && QN !== 'low') $('tip').hidden = false; else if (a < 13 && S.scale < 1) { S.scale = Math.min(1, S.scale * 1.1); S.geo = Math.min(1, (S.geo || 1) * 1.1); W.forest.detail(S.geo); sizes(); } } }; requestAnimationFrame(loop);
   window.claude?.hot?.snapshot?.(() => ({ x: S.tx, az: S.taz, place: S.mode === 'place' ? S.place.id : null }));
 }
