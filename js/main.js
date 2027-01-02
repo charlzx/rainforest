@@ -91,6 +91,10 @@ function labels([c, st]) {
 }
 const fmt = m => { const u = [[1e3, 'km'], [1, 'm'], [1e-2, 'cm'], [1e-3, 'mm'], [1e-6, 'µm'], [1e-9, 'nm'], [1e-12, 'pm']]; for (const [s, n] of u) if (m >= s * .995) { const v = m / s; return (v >= 100 ? Math.round(v / 10) * 10 : v >= 10 ? Math.round(v) : v.toFixed(1)) + ' ' + n; } return (m * 1e12).toFixed(0) + ' pm'; };
 let shown = '', ruler, thumb, stops = [];
+function display(id, value) {
+  const node = $(id);
+  if (node.textContent !== value) node.textContent = value;
+}
 function text() {
   let T; if (S.mode === 'place') T = S.place; else T = STAGES.find(s => S.x >= s.x1) || STAGES.at(-1);
   if (T.title !== shown) { shown = T.title; $('title').textContent = T.title; $('body').textContent = T.body; $('panel').scrollTop = 0; document.querySelectorAll('#places button').forEach(b => { const on = S.mode === 'zoom' ? b.dataset.p === 'zoom' : b.dataset.p === S.place?.id, n = b.parentNode; b.setAttribute('aria-pressed', on); if (on) n.scrollLeft += b.getBoundingClientRect().left - n.getBoundingClientRect().left - (n.clientWidth - b.offsetWidth) / 2; }); stops.forEach(b => b.classList.toggle('on', S.mode === 'zoom' && b._s === T)); $('hint').textContent = S.mode === 'zoom' ? (mobile ? 'Pinch or drag the scale to zoom. Drag to turn.' : 'Scroll to zoom. Drag to turn.') : (mobile ? 'Drag to look. Pinch to move.' : 'Drag to look. Scroll or W A S D to move, Q and E for height.'); document.body.dataset.mode = S.mode; }
@@ -98,27 +102,39 @@ function text() {
   $('explore').setAttribute('aria-pressed', roaming);
   $('science').setAttribute('aria-pressed', !roaming);
   const leaf = $('leaf');
-  leaf.hidden = true;
+  let visible = false;
   if (roaming) {
     if (!S.fly && S.labels && S.pos.distanceTo(W.top) < 240 && S.pos.y > W.top.y-6) {
       sv.copy(W.top).project(cam);
       if (Math.abs(sv.x)<.55 && Math.abs(sv.y)<.44 && Math.abs(sv.z)<1) {
         leaf.style.left = (50+sv.x*50)+'%';
         leaf.style.top = (50-sv.y*50)+'%';
-        leaf.hidden = false;
+        visible = true;
       }
     }
     const h = altitude(S,W.land);
-    $('walk').textContent = S.pos.y < 0 ? 'Swim' : S.walk ? 'Walk' : 'Fly';
+    display('walk', S.pos.y < 0 ? 'Swim' : S.walk ? 'Walk' : 'Fly');
     $('walk').setAttribute('aria-pressed', !!S.walk);
-    $('meters').textContent = h.toFixed(1) + ' m';
-    $('bearing').textContent = heading(S) + '°';
+    display('meters', h.toFixed(1) + ' m');
+    display('bearing', heading(S) + '°');
     $('height').value = 1000*Math.log1p(Math.max(0,h))/Math.log(621);
     $('height').setAttribute('aria-valuetext', $('meters').textContent);
-  } else $('stage').value = T.id;
-  $('scale').textContent = S.mode === 'zoom' ? fmt(10 ** S.x) + ' from top to bottom of the view' : T.sub; const f = (XMAX - S.x) / (XMAX - XMIN); ruler.style.setProperty('--f', f); ruler.setAttribute('aria-valuenow', (-S.x).toFixed(1)); ruler.setAttribute('aria-valuetext', fmt(10 ** S.x));
+  } else if ($('stage').value !== T.id) $('stage').value = T.id;
+  if (leaf.hidden === visible) leaf.hidden = !visible;
+  display('scale', S.mode === 'zoom' ? fmt(10 ** S.x) + ' from top to bottom of the view' : (S.pos.y < 0 ? 'Swimming' : S.walk ? 'On foot' : T === home ? 'Free flight' : T.sub));
+  if (roaming) return;
+  const f = (XMAX - S.x) / (XMAX - XMIN); ruler.style.setProperty('--f', f); ruler.setAttribute('aria-valuenow', (-S.x).toFixed(1)); ruler.setAttribute('aria-valuetext', fmt(10 ** S.x));
 }
 function layout() {
+  const row = $('qualityRow'), quality = $('quality');
+  if (innerWidth <= 760 && quality.parentNode !== row) {
+    row.textContent = 'Picture quality ';
+    row.append(quality);
+  } else if (innerWidth > 760 && quality.parentNode === row) {
+    $('tools').append(quality);
+    row.textContent = '';
+  }
+  for (const entry of pool) entry._t = null;
   $('ruler').setAttribute('aria-orientation', innerWidth <= 760 ? 'horizontal' : 'vertical');
 }
 function goZoom(x) {
@@ -268,12 +284,13 @@ function input() {
   c.addEventListener('pointerdown', e => { c.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]); if (pts.size === 2) { const [a, b] = [...pts.values()]; pd = Math.hypot(a[0] - b[0], a[1] - b[1]); } });
   c.addEventListener('pointermove', e => { const o = pts.get(e.pointerId); if (!o) return; const dx = e.clientX - o[0], dy = e.clientY - o[1]; pts.set(e.pointerId, [e.clientX, e.clientY]); if (pts.size === 2) { const [a, b] = [...pts.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pd > 0) zoomBy(Math.log10(pd / d) * (S.mode === 'zoom' ? 1.6 : 1.2)); pd = d; return; } const k = 2.4 / Math.min(innerWidth, 900); if (S.mode === 'zoom') { S.taz -= dx * k; S.tel = clamp(S.tel + dy * k * .7, -1.5, 1.5); } else { S.fly = null; S.tyaw += dx * k * .7; S.tpitch = clamp(S.tpitch + dy * k * .7, -1.35, 1.35); } });
   for (const n of ['pointerup', 'pointercancel']) c.addEventListener(n, e => { pts.delete(e.pointerId); pd = 0; });
-  addEventListener('keydown', e => { if (document.querySelector('dialog[open]') || e.metaKey || e.altKey || (e.ctrlKey && e.key !== 'Control') || /SELECT|INPUT/.test(e.target.tagName)) return; const k = e.key.length === 1 ? e.key.toLowerCase() : e.key; if (!e.repeat && k === 'm') showMap();
+  addEventListener('keydown', e => { if (document.querySelector('dialog[open]') || e.metaKey || e.altKey || (e.ctrlKey && e.key !== 'Control')) return;
+    if (e.target.tagName === 'SELECT' || (e.target.tagName === 'INPUT' && e.key.startsWith('Arrow'))) return; const k = e.key.length === 1 ? e.key.toLowerCase() : e.key; if (!e.repeat && k === 'm') showMap();
     if (!e.repeat && k === 'h') clean();
     if (!e.repeat && k === 'f' && S.mode === 'place') toggleWalk();
     if (k === 'r') goPlace('explore',true);
     if (k === ' ' && e.target.tagName === 'BUTTON' && e.target.matches(':focus-visible')) return;
-    if (/^(Arrow|[wasdqe ]$|Shift$|Control$)/.test(k)) { if (e.target === ruler) return; if (S.mode === 'place' && !['Shift','Control'].includes(k)) S.fly = null; keys.add(k); e.preventDefault(); } if (k === 'l') toggle(); if (k === 'Escape') $('notes').close(); }); addEventListener('keyup', e => keys.delete(e.key.length === 1 ? e.key.toLowerCase() : e.key)); addEventListener('blur', () => keys.clear());
+    if (/^(Arrow|[wasdqe ]$|Shift$|Control$)/.test(k)) { if (e.target === ruler && k.startsWith('Arrow')) return; if (S.mode === 'place' && k !== 'Shift') S.fly = null; keys.add(k); e.preventDefault(); } if (k === 'l') toggle(); if (k === 'Escape') $('notes').close(); }); addEventListener('keyup', e => keys.delete(e.key.length === 1 ? e.key.toLowerCase() : e.key)); addEventListener('blur', () => keys.clear());
   ruler = $('ruler'); const set = e => { const b = $('track').getBoundingClientRect(), f = b.height > b.width ? (e.clientY - b.top) / b.height : (e.clientX - b.left) / b.width; goZoom(XMAX - clamp(f) * (XMAX - XMIN)); }; let on = false; ruler.addEventListener('pointerdown', e => { if (e.target.closest('button')) return; on = true; ruler.setPointerCapture(e.pointerId); set(e); }); ruler.addEventListener('pointermove', e => on && set(e)); ruler.addEventListener('pointerup', () => on = false); ruler.addEventListener('pointercancel', () => on = false);
   ruler.addEventListener('keydown', e => { const d = { ArrowDown: -.25, ArrowRight: -.25, ArrowUp: .25, ArrowLeft: .25, PageDown: -1, PageUp: 1, Home: 99, End: -99 }[e.key]; if (d) { e.preventDefault(); e.stopPropagation(); goZoom(S.tx + d); } }); ruler.addEventListener('wheel', e => { e.preventDefault(); zoomBy(clamp(e.deltaY, -160, 160) * .00125); }, { passive: false });
   for (const s of STAGES) { const b = document.createElement('button'); b.type = 'button'; b.innerHTML = '<span></span>'; b.firstChild.textContent = s.nav; b.setAttribute('aria-label', 'Zoom to ' + s.nav); b.style.setProperty('--f', (XMAX - s.x) / (XMAX - XMIN)); b._s = s; b.onclick = () => goZoom(s.x); $('track').append(b); stops.push(b); }
