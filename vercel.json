@@ -1,7 +1,9 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "framework": null,
-  "buildCommand": "mkdir -p dist && cp -R index.html js assets vendor dist/",
-  "installCommand": "",
-  "outputDirectory": "dist"
+  "builds": [
+    { "src": "index.html", "use": "@vercel/static" },
+    { "src": "js/**", "use": "@vercel/static" },
+    { "src": "assets/**", "use": "@vercel/static" },
+    { "src": "vendor/**", "use": "@vercel/static" }
+  ]
 }
