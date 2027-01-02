@@ -2,5 +2,6 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
   "installCommand": "",
-  "buildCommand": "sh build-vercel.sh"
+  "buildCommand": "pwd; for root in . .. ../..; do if test -f \"$root/js/main.js\"; then mkdir -p dist/assets && cp -R \"$root/index.html\" \"$root/js\" \"$root/vendor\" dist/ && cp \"$root\"/assets/*.* dist/assets/; exit $?; fi; done; echo 'Set Root Directory to the repository root' >&2; exit 1",
+  "outputDirectory": "dist"
 }
