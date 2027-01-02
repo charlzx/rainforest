@@ -1,3 +1,4 @@
+import { setupMap } from './map.js';
 import { home, move, stick, snapshot, restore, altitude, heading } from './explore.js';
 // Camera, zoom, places, labels and the frame loop.
 import { THREE, U, mat, bin, json, onProgress, setTotal, clamp, smooth, mix } from './common.js';
@@ -91,7 +92,17 @@ function text() {
   const roaming = S.mode === 'place';
   $('explore').setAttribute('aria-pressed', roaming);
   $('science').setAttribute('aria-pressed', !roaming);
+  const leaf = $('leaf');
+  leaf.hidden = true;
   if (roaming) {
+    if (!S.fly && S.labels && S.pos.distanceTo(W.top) < 240 && S.pos.y > W.top.y-6) {
+      sv.copy(W.top).project(cam);
+      if (Math.abs(sv.x)<.55 && Math.abs(sv.y)<.44 && Math.abs(sv.z)<1) {
+        leaf.style.left = (50+sv.x*50)+'%';
+        leaf.style.top = (50-sv.y*50)+'%';
+        leaf.hidden = false;
+      }
+    }
     const h = altitude(S,W.land);
     $('walk').textContent = S.pos.y < 0 ? 'Swim' : S.walk ? 'Walk' : 'Fly';
     $('walk').setAttribute('aria-pressed', !!S.walk);
@@ -151,7 +162,30 @@ function toggleWalk() {
   S.vel.set(0,0,0);
   dirty = 2;
 }
+function clean() {
+  $('restore').hidden = !document.body.classList.toggle('clean');
+}
+let openMap;
+function showMap() {
+  keys.clear();
+  openMap ??= setupMap($('map'),W.land,destinations,goPlace,save,readSave,resume);
+  openMap(S);
+}
 function controls() {
+  $('mb').onclick = showMap;
+  $('restore').onclick = clean;
+  $('hide').onclick = () => { $('notes').close(); clean(); };
+  $('full').hidden = !document.fullscreenEnabled;
+  $('full').onclick = async () => {
+    $('notes').close();
+    if (document.fullscreenElement) await document.exitFullscreen();
+    else await document.documentElement.requestFullscreen();
+  };
+  $('leaf').onclick = () => $('field').showModal();
+  $('inside').onclick = () => { $('field').close(); goZoom(-.72); };
+  $('welcome').onclick = () => { $('welcome').hidden = true; $('notes').showModal(); };
+  for (const dialog of document.querySelectorAll('dialog')) dialog.onclose = () => { dirty = 2; };
+
   $('explore').onclick = () => { if (S.mode !== 'place') resume(); };
   $('science').onclick = () => goZoom(2.35);
   $('walk').onclick = toggleWalk;
@@ -200,7 +234,9 @@ function input() {
   c.addEventListener('pointerdown', e => { c.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]); if (pts.size === 2) { const [a, b] = [...pts.values()]; pd = Math.hypot(a[0] - b[0], a[1] - b[1]); } });
   c.addEventListener('pointermove', e => { const o = pts.get(e.pointerId); if (!o) return; const dx = e.clientX - o[0], dy = e.clientY - o[1]; pts.set(e.pointerId, [e.clientX, e.clientY]); if (pts.size === 2) { const [a, b] = [...pts.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pd > 0) zoomBy(Math.log10(pd / d) * (S.mode === 'zoom' ? 1.6 : 1.2)); pd = d; return; } const k = 2.4 / Math.min(innerWidth, 900); if (S.mode === 'zoom') { S.taz -= dx * k; S.tel = clamp(S.tel + dy * k * .7, -1.5, 1.5); } else { S.fly = null; S.tyaw += dx * k * .7; S.tpitch = clamp(S.tpitch + dy * k * .7, -1.35, 1.35); } });
   for (const n of ['pointerup', 'pointercancel']) c.addEventListener(n, e => { pts.delete(e.pointerId); pd = 0; });
-  addEventListener('keydown', e => { if ($('notes').open || e.metaKey || e.altKey || (e.ctrlKey && e.key !== 'Control') || /SELECT|INPUT/.test(e.target.tagName)) return; const k = e.key.length === 1 ? e.key.toLowerCase() : e.key; if (!e.repeat && k === 'f' && S.mode === 'place') toggleWalk();
+  addEventListener('keydown', e => { if (document.querySelector('dialog[open]') || e.metaKey || e.altKey || (e.ctrlKey && e.key !== 'Control') || /SELECT|INPUT/.test(e.target.tagName)) return; const k = e.key.length === 1 ? e.key.toLowerCase() : e.key; if (!e.repeat && k === 'm') showMap();
+    if (!e.repeat && k === 'h') clean();
+    if (!e.repeat && k === 'f' && S.mode === 'place') toggleWalk();
     if (k === 'r') goPlace('explore',true);
     if (k === ' ' && e.target.tagName === 'BUTTON' && e.target.matches(':focus-visible')) return;
     if (/^(Arrow|[wasdqe ]$|Shift$|Control$)/.test(k)) { if (e.target === ruler) return; if (S.mode === 'place' && !['Shift','Control'].includes(k)) S.fly = null; keys.add(k); e.preventDefault(); } if (k === 'l') toggle(); if (k === 'Escape') $('notes').close(); }); addEventListener('keyup', e => keys.delete(e.key.length === 1 ? e.key.toLowerCase() : e.key)); addEventListener('blur', () => keys.clear());
@@ -240,8 +276,14 @@ async function start(d = {}) {
     else if (d.place) goPlace(d.place, true); else route(true);
     prog(.97, 'Opening the canopy'); await nap(); step(.016); frame(.016); text();
   } catch (e) { console.error(e); msg.textContent = 'The forest could not be built: ' + e.message; return; }
-  document.body.classList.add('ready'); if (window.__dev) { window.S = S; window.frame = frame; window.W = W; window.text = text; window.micro = micro; window.goPlace = goPlace; window.goZoom = goZoom; window.stepT = step; window.ready = 1; if (window.__dev === 'still') return; }
-  let last = performance.now(), acc = 0, n = 0, slow = 0; const loop = now => { requestAnimationFrame(loop); const ms = now - last; last = now; if (document.hidden || $('notes').open) return; const dt = Math.min(ms / 1000, .1), still = calm && !stick.x && !stick.y && !stick.lift && !W.forest.pending && (S.mode === 'place' || S.x === S.tx) && !S.fly && !keys.size && !dirty && Math.abs(S.taz - S.az) + Math.abs(S.tel - S.el) + Math.abs(S.tyaw - S.yaw) + Math.abs(S.tpitch - S.pitch) + S.vel.length() < 1e-3; if (still) return; if (!calm) S.t += dt; step(dt); frame(dt); text();
+  document.body.classList.add('ready');
+  if (!store.get('guided') && !location.hash.replace('#explore','')) {
+    $('welcome').hidden = false;
+    store.set('guided','1');
+    setTimeout(() => $('welcome').hidden = true, 8000);
+  }
+  if (window.__dev) { window.S = S; window.frame = frame; window.W = W; window.text = text; window.micro = micro; window.goPlace = goPlace; window.goZoom = goZoom; window.stepT = step; window.ready = 1; if (window.__dev === 'still') return; }
+  let last = performance.now(), acc = 0, n = 0, slow = 0; const loop = now => { requestAnimationFrame(loop); const ms = now - last; last = now; if (document.hidden || document.querySelector('dialog[open]')) return; const dt = Math.min(ms / 1000, .1), still = calm && !stick.x && !stick.y && !stick.lift && !W.forest.pending && (S.mode === 'place' || S.x === S.tx) && !S.fly && !keys.size && !dirty && Math.abs(S.taz - S.az) + Math.abs(S.tel - S.el) + Math.abs(S.tyaw - S.yaw) + Math.abs(S.tpitch - S.pitch) + S.vel.length() < 1e-3; if (still) return; if (!calm) S.t += dt; step(dt); frame(dt); text();
     if (ms < 400) { acc += ms; n++; } if (n >= 45) { const a = acc / n; acc = n = 0; if (a > 30 && S.scale > .5) { S.scale = Math.max(.5, S.scale * (a > 55 ? .72 : .86)); S.geo = Math.max(.45, (S.geo || 1) * .85); W.forest.detail(S.geo); sizes(); } else if (a > 60 && ++slow === 2 && QN !== 'low') $('tip').hidden = false; else if (a < 13 && S.scale < 1) { S.scale = Math.min(1, S.scale * 1.1); S.geo = Math.min(1, (S.geo || 1) * 1.1); W.forest.detail(S.geo); sizes(); } } }; requestAnimationFrame(loop);
   window.claude?.hot?.snapshot?.(() => ({ x: S.tx, az: S.taz, place: S.mode === 'place' ? S.place.id : null }));
 }

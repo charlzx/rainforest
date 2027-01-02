@@ -102,12 +102,26 @@ dialog::backdrop{background:rgba(3,8,4,.66)}dialog>div{padding:26px clamp(18px,5
  #flight label,#bearing,[data-mode=place] #panel{display:none}
  #flight{top:42%}
 }
+
+#map canvas{position:static;width:min(100%,45vh);height:auto;margin:12px auto;cursor:crosshair;border-radius:8px}
+#map button,#notes #full,#field button{background:#193727;color:white;padding:0 12px;border-radius:8px}
+#map button:disabled{opacity:.45}
+#destinations,#map footer{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0}
+#field{max-width:420px}
+#leaf,#restore,#welcome{position:fixed;background:#14281bee;color:#f5ffeb;border:1px solid #ffffff54;border-radius:24px;padding:0 14px}
+#leaf{translate:-50% -50%;border-color:var(--bark)}
+#restore{right:12px;top:12px}
+#welcome{bottom:18px;left:50%;translate:-50%;max-width:92%;width:max-content}
+.clean :is(#flight,#touch,#top,#panel,#labels,#ruler,#stage,#leaf,#welcome,#tip){display:none!important}
+@media(max-width:760px){#quality{width:44px}#tools .tool{padding-inline:5px}#welcome{bottom:calc(140px + var(--b));font-size:14px}}
+@media(max-width:380px){#quality{width:32px}#tools .tool{font-size:12px;padding-inline:3px}}
+@media(max-height:560px){#welcome{display:none}}
 </style>
 </head>
 <body>
 <canvas id="view" aria-label="Interactive 3D rainforest"></canvas>
 <div id="labels" aria-hidden="true"></div>
-<nav id="top" aria-label="Views"><div id="modes"><button id="explore">Explore</button><button id="science">Science</button></div><div id="places"></div><div id="tools"><button class="tool" id="lb" type="button" aria-pressed="true">Labels</button><button class="tool" id="nb" type="button">About</button><select class="tool" id="quality" aria-label="Picture quality"><option value="low">Low detail</option><option value="medium">Medium detail</option><option value="high">High detail</option></select></div></nav>
+<nav id="top" aria-label="Views"><div id="modes"><button id="explore">Explore</button><button id="science">Science</button></div><div id="places"></div><div id="tools"><button id="mb" class="tool">Map</button><button class="tool" id="lb" type="button" aria-pressed="true">Labels</button><button class="tool" id="nb" type="button">About</button><select class="tool" id="quality" aria-label="Picture quality"><option value="low">Low detail</option><option value="medium">Medium detail</option><option value="high">High detail</option></select></div></nav>
 <aside id="flight" aria-label="Exploration">
   <button id="walk" title="Toggle ground travel (F)">Fly</button>
   <output id="bearing"></output>
@@ -122,8 +136,21 @@ dialog::backdrop{background:rgba(3,8,4,.66)}dialog>div{padding:26px clamp(18px,5
 <div id="tip" hidden>Running slowly here. Low detail will be smoother.</div>
 <section id="panel" aria-live="polite"><h1 id="title"></h1><p id="scale" aria-live="off"></p><p id="body"></p><p id="hint"></p></section>
 <div id="ruler" role="slider" tabindex="0" aria-label="Zoom scale" aria-orientation="vertical" aria-valuemin="-3" aria-valuemax="10.4" aria-valuenow="-2.4"><div id="track"><div id="thumb"></div></div></div>
-<dialog id="notes"><button id="nc" type="button">Close</button><div>
-<h2>Exploration guide</h2><p>Drag to look around. Scroll or pinch to move. Use WASD to travel, Shift for speed, Space or E to climb, and Ctrl or Q to descend. F switches between ground travel and flight. Enter deep water to swim. R returns to the overlook.</p><p>On touch screens use the left stick to move and the arrows to change height. Choose Science to follow the okoumé leaf down to an atom. Explore returns to your previous viewpoint.</p><h2>How this was built</h2>
+<button id="leaf" hidden>Okoumé · Explore inside</button>
+<button id="restore" hidden>Show controls</button>
+<button id="welcome" hidden>New here? Open the exploration guide</button>
+<dialog id="map" aria-labelledby="maptitle"><div>
+<h2 id="maptitle">Forest map</h2>
+<p>North is up. Select a location or tap the terrain to fly there. The orange arrow shows your viewpoint.</p>
+<canvas width="384" height="384" aria-label="Terrain map"></canvas>
+<div id="destinations"></div>
+<footer><button id="pin">Save viewpoint</button><button id="return">Visit saved view</button><button onclick="this.closest('dialog').close()">Close</button></footer>
+</div></dialog>
+<dialog id="field" aria-label="Okoumé"><div><h2>Okoumé</h2><p><i>Aucoumea klaineana</i></p>
+<p>Look closely at this tree’s compound leaf. Follow a leaflet through its green tissue to the chlorophyll that captures light.</p>
+<button id="inside">Explore inside</button> <button onclick="this.closest('dialog').close()">Close</button></div></dialog>
+<dialog id="notes" aria-label="Exploration guide"><button id="nc" type="button">Close</button><div>
+<h2>Exploration guide</h2><button id="full">Toggle fullscreen</button> <button id="hide">Hide controls</button><p>M opens the map. H hides or restores controls. The altitude slider changes height above land or water.</p><p>Drag to look around. Scroll or pinch to move. Use WASD to travel, Shift for speed, Space or E to climb, and Ctrl or Q to descend. F switches between ground travel and flight. Enter deep water to swim. R returns to the overlook.</p><p>On touch screens use the left stick to move and the arrows to change height. Choose Science to follow the okoumé leaf down to an atom. Explore returns to your previous viewpoint.</p><h2>How this was built</h2>
 <h3>What is measured</h3>
 <p>The light-harvesting protein and the chlorophyll use the published crystal coordinates of spinach LHCII, <a href="https://www.rcsb.org/structure/1RWT">PDB entry 1RWT</a>, solved at 2.72 ångström. Tree sizes and leaf shapes for <a href="https://plantuse.plantnet.org/en/Aucoumea_klaineana_(PROTA)">okoumé</a>, <a href="https://plantuse.plantnet.org/en/Raphia_hookeri_(PROTA)">raphia</a>, <a href="https://plantuse.plantnet.org/en/Uapaca_guineensis_(PROTA)">uapaca</a> and <a href="https://plantuse.plantnet.org/en/Avicennia_germinans_(PROTA)">avicennia</a> follow the PROTA flora.</p>
 <h3>What is modelled</h3>
