@@ -312,6 +312,11 @@ export class Forest {
   update(cam, force) {
     const p = cam.position, q = this.q, f = cam.getWorldDirection(new V()), key = [Math.round(p.x / 3), Math.round(p.y / 3), Math.round(p.z / 3), Math.round(f.x * 10), Math.round(f.y * 10), Math.round(f.z * 10), Math.round(cam.fov)].join(); if (key === this.key && !force && !this.pending) return false; this.key = key;
     const T = this.types, S = this.C, R = q.far, n = Math.ceil(R / S), cx = Math.floor(p.x / S), cz = Math.floor(p.z / S), list = []; for (const t of T) for (const l of t.lod) l.n = 0; let ic = 0, budget = force ? 1e9 : q.gen; this.pending = false;
+    if (this.chunks.size > 4 * n * n) {
+      for (const [id, c] of this.chunks) {
+        if (Math.hypot(c.cx - p.x, c.cz - p.z) > R + 2 * S) this.chunks.delete(id);
+      }
+    }
     const half = Math.atan(Math.tan(cam.fov * Math.PI / 360) * Math.hypot(1, cam.aspect)) + .16, cosH = Math.cos(Math.min(half, 3)), [IA, IB, IC] = this.ia.map(a => a.array), r0 = q.r0, r1 = q.r1;
     for (let i = -n; i <= n; i++) for (let j = -n; j <= n; j++) { const x = (cx + i + .5) * S, z = (cz + j + .5) * S, d = Math.hypot(x - p.x, z - p.z); if (d < R + S) list.push([d, cx + i, cz + j, x, z]); } list.sort((a, b) => a[0] - b[0]);
     for (const [d, a, b, x, z] of list) {
