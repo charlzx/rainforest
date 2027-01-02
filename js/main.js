@@ -79,8 +79,13 @@ const LB = $('labels'), pool = []; const sv = new V();
 function labels([c, st]) {
   const L = !S.labels || S.fly ? [] : st ? st.labels : S.mode === 'place' && S.place ? S.place.lab : S.x > .75 && S.x < 2.0 ? [{ t: 'Your leaf is at the top of this okoumé', p: W.top, w0: 0, w1: 1e9 }] : []; let n = 0; const pr = $('panel').getBoundingClientRect(), used = [], w = innerWidth, h = innerHeight; c.updateMatrixWorld();
   for (const l of L) {
-    if (st && (st.w < l.w0 || st.w > l.w1)) continue; sv.copy(l.p).project(c); if (sv.z > 1 || Math.abs(sv.x) > .93 || Math.abs(sv.y) > .86) continue; const x = (sv.x * .5 + .5) * w, y = (.5 - sv.y * .5) * h; let e = pool[n]; if (!e) { e = document.createElement('div'); e.className = 'lab'; e.innerHTML = '<i></i><b></b>'; LB.append(e); pool.push(e); }
-    e.style.display = ''; if (e._t !== l.t) { e._t = l.t; e.lastChild.textContent = l.t; e._w = e.lastChild.offsetWidth; e._h = e.lastChild.offsetHeight; } const right = x < w * .62, X0 = right ? x + 46 : x - 46 - e._w; let Y = y - 34; const x0 = clamp(X0, 12, w - e._w - (w > 760 ? 150 : 12)); for (let q = 0; q < 9; q++) if (used.some(u => x0 < u[0] + u[2] + 8 && x0 + e._w + 8 > u[0] && Y < u[1] + u[3] + 6 && Y + e._h + 6 > u[1])) Y -= e._h + 9; if (Y < 118 || Y > h - 60 || (x0 < pr.right - 40 && Y + e._h > pr.top + 44)) { e.style.display = 'none'; continue; } used.push([x0, Y, e._w, e._h]);
+    if (st && (st.w < l.w0 || st.w > l.w1)) continue; sv.copy(l.p).project(c); if (sv.z > 1 || Math.abs(sv.x) > .93 || Math.abs(sv.y) > .86) continue; const x = (sv.x * .5 + .5) * w, y = (.5 - sv.y * .5) * h; let e = pool[n]; if (!e) { e = document.createElement('div'); e.className = 'lab'; e.innerHTML = '<i></i><button type="button"></button>';
+      e.lastChild.onclick = () => {
+        $('fact').textContent = e._t;
+        $('context').textContent = $('body').textContent;
+        $('detail').showModal();
+      }; LB.append(e); pool.push(e); }
+    e._point = l.p; e.style.display = ''; if (e._t !== l.t) { e._t = l.t; e.lastChild.textContent = l.t; e._w = e.lastChild.offsetWidth; e._h = e.lastChild.offsetHeight; } const right = x < w * .62, X0 = right ? x + 46 : x - 46 - e._w; let Y = y - 34; const x0 = clamp(X0, 12, w - e._w - (w > 760 ? 150 : 12)); for (let q = 0; q < 9; q++) if (used.some(u => x0 < u[0] + u[2] + 8 && x0 + e._w + 8 > u[0] && Y < u[1] + u[3] + 6 && Y + e._h + 6 > u[1])) Y -= e._h + 9; if (Y < 118 || Y > h - 60 || (x0 < pr.right - 40 && Y + e._h > pr.top + 44)) { e.style.display = 'none'; continue; } used.push([x0, Y, e._w, e._h]);
     const ax = right ? x0 : x0 + e._w, ay = Y + e._h / 2, dx = ax - x, dy = ay - y, len = Math.hypot(dx, dy); e.style.display = ''; e.lastChild.style.transform = `translate(${x0}px,${Y}px)`; e.firstChild.style.cssText = `width:${len}px;transform:translate(${x}px,${y}px) rotate(${Math.atan2(dy, dx)}rad)`; n++;
   } for (let i = n; i < pool.length; i++) pool[i].style.display = 'none';
 }
@@ -126,10 +131,10 @@ function goZoom(x) {
     }).catch(() => {
       scienceTask = null;
       $('tip').textContent = 'Leaf unavailable. Select Science to retry.';
-      goPlace('understorey', true);
+      if (S.mode === 'zoom') resume();
     });
   }
-  if (S.mode !== 'zoom') { previous = snapshot(S); S.fly = null; S.vel.set(0,0,0); S.mode = 'zoom'; S.x = x > 1.2 ? x : 2.35; dirty = 9; } S.tx = clamp(x, XMIN, XMAX); hash(); }
+  if (S.mode !== 'zoom') { previous = snapshot(S); S.fly = null; S.vel.set(0,0,0); worldKey = ''; S.mode = 'zoom'; S.x = x > 1.2 ? x : 2.35; dirty = 9; } S.tx = clamp(x, XMIN, XMAX); hash(); }
 function hash() { const h = S.mode === 'place' ? S.place.id : (STAGES.find(s => S.tx >= s.x1) || STAGES.at(-1)).id; if (location.hash.slice(1) !== h) try { history.replaceState(null, '', '#' + h); } catch { } }
 function anchor(pl) { // tie each label to the nearest matching tree in front of the viewer
   if (pl.lab) return; const f = new V(Math.sin(pl.yaw), 0, Math.cos(pl.yaw)), F = W.forest, p = new V(...pl.pos), out = []; const taken = new Set();
@@ -170,6 +175,26 @@ function showMap() {
   keys.clear();
   openMap ??= setupMap($('map'),W.land,destinations,goPlace,save,readSave,resume);
   openMap(S);
+}
+// Select a projected label anchor, or turn toward the point under the cursor.
+function focusAt(x,y) {
+  if (S.mode !== 'place') return;
+  let near = 42, hit;
+  for (const e of pool) {
+    if (e.style.display === 'none') continue;
+    sv.copy(e._point).project(cam);
+    const distance = Math.hypot((1+sv.x)*innerWidth/2-x,(1-sv.y)*innerHeight/2-y);
+    if (distance < near) { near = distance; hit = e; }
+  }
+  const direction = hit ? sv.copy(hit._point) :
+    sv.set(2*x/innerWidth-1,1-2*y/innerHeight,.5).unproject(cam);
+  direction.sub(cam.position).normalize();
+  const delta = Math.atan2(direction.x,direction.z) - S.yaw;
+  S.tyaw = S.yaw + Math.atan2(Math.sin(delta),Math.cos(delta));
+  S.tpitch = clamp(Math.asin(direction.y),-1.35,1.35);
+  S.fly = null;
+  S.vel.set(0,0,0);
+  dirty = 2;
 }
 function controls() {
   $('mb').onclick = showMap;
@@ -230,6 +255,15 @@ function controls() {
 function input() {
   controls();
   const c = $('view'), pts = new Map(); let pd = 0; const zoomBy = d => { if (S.mode === 'zoom') { S.tx = clamp(S.tx + d, XMIN, XMAX); hash(); } else { S.fly = null; const h = Math.max(1.5, S.pos.y - Math.max(0, W.land.base(S.pos.x, S.pos.z))); S.vel.addScaledVector(new V(Math.sin(S.yaw) * Math.cos(S.pitch), Math.sin(S.pitch), Math.cos(S.yaw) * Math.cos(S.pitch)), -d * (S.pos.y < 0 || (S.place?.low && S.pos.y < 1) ? 3 : clamp(h * 1.6, 9, 160))); } };
+  let tap, down;
+  c.addEventListener('pointerdown', e => { down = pts.size ? null : e; });
+  c.addEventListener('pointerup', e => {
+    if (!down || Math.hypot(e.clientX-down.clientX,e.clientY-down.clientY)>8) return;
+    if (tap && e.timeStamp-tap.timeStamp < 360 && Math.hypot(e.clientX-tap.clientX,e.clientY-tap.clientY)<32) {
+      focusAt(e.clientX,e.clientY);
+      tap = null;
+    } else tap = e;
+  });
   c.addEventListener('wheel', e => { e.preventDefault(); const u = e.deltaMode === 1 ? 32 : 1; zoomBy(clamp(e.deltaY * u, -160, 160) * .00125); }, { passive: false });
   c.addEventListener('pointerdown', e => { c.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]); if (pts.size === 2) { const [a, b] = [...pts.values()]; pd = Math.hypot(a[0] - b[0], a[1] - b[1]); } });
   c.addEventListener('pointermove', e => { const o = pts.get(e.pointerId); if (!o) return; const dx = e.clientX - o[0], dy = e.clientY - o[1]; pts.set(e.pointerId, [e.clientX, e.clientY]); if (pts.size === 2) { const [a, b] = [...pts.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pd > 0) zoomBy(Math.log10(pd / d) * (S.mode === 'zoom' ? 1.6 : 1.2)); pd = d; return; } const k = 2.4 / Math.min(innerWidth, 900); if (S.mode === 'zoom') { S.taz -= dx * k; S.tel = clamp(S.tel + dy * k * .7, -1.5, 1.5); } else { S.fly = null; S.tyaw += dx * k * .7; S.tpitch = clamp(S.tpitch + dy * k * .7, -1.35, 1.35); } });
