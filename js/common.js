@@ -103,8 +103,7 @@ async function bytes(u) {
   for (;;) { const { done: d, value } = await rd.read(); if (d) break; parts.push(value); n += value.length; done += value.length; cb(done, total); }
   const out = new Uint8Array(n); let o = 0; for (const p of parts) { out.set(p, o); o += p.length; } return out;
 }
-// binary data travels as base64 inside JSON, so it is served inline everywhere
-export const bin = async u => { const t = atob((await json(u.replace(/\.bin$/, '.b64.json')))), a = new Uint8Array(t.length); for (let i = 0; i < t.length; i++) a[i] = t.charCodeAt(i); return a.buffer; };
+export const bin = async u => (await bytes(u)).buffer;
 export const json = async u => JSON.parse(new TextDecoder().decode(await bytes(u)));
 export async function bitmap(u) {
   const t = u.endsWith('png') ? 'image/png' : 'image/webp';
@@ -118,6 +117,7 @@ export async function tex(u, { srgb = false, wrap = THREE.RepeatWrapping, aniso 
 export async function texArray(u, srgb, size) {
   const b = await bitmap(u), n = b.height / b.width, s = size, c = new OffscreenCanvas(s, s), x = c.getContext('2d', { willReadFrequently: true }), out = new Uint8Array(s * s * 4 * n);
   for (let i = 0; i < n; i++) { x.drawImage(b, 0, i * b.width, b.width, b.width, 0, 0, s, s); out.set(x.getImageData(0, 0, s, s).data, i * s * s * 4); }
+  b.close();
   const t = new THREE.DataArrayTexture(out, s, s, n); t.format = THREE.RGBAFormat; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
   t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 8; t.needsUpdate = true; return t;
 }

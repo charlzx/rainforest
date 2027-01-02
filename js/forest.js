@@ -245,9 +245,9 @@ export class Forest {
         else if (i < 12 || i > 13) add(gw, Mw[2], this.main);
         t.lod.push({ A, B, gs: [gw, ge].filter(Boolean), cap, n: 0 }); t.geoms.push([gw, ge]);
       }
-      if (i % 2) await tick(i / types.length);
+      if (i % 2) await tick(.45 * i / types.length);
     }
-    this.bake(renderer);
+    await this.bake(renderer, tick);
     // impostor batch
     const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, -1, 1, 0, 1, 1, 0]), 3)); g.setIndex([0, 1, 2, 2, 1, 3]);
     const cap = this.icap = q.icap, f = n => { const a = new THREE.InstancedBufferAttribute(new Float32Array(cap * n), n); a.setUsage(THREE.DynamicDrawUsage); return a; }; this.ia = [f(4), f(4), f(4)]; g.setAttribute('iA', this.ia[0]); g.setAttribute('iB', this.ia[1]); g.setAttribute('iC', this.ia[2]); g.instanceCount = 0; this.ig = g;
@@ -255,17 +255,18 @@ export class Forest {
     const a = new THREE.Mesh(g, mat(IVS, IFS, { uniforms: iu, defines: d, side: THREE.DoubleSide, alphaToCoverage: true })), b = new THREE.Mesh(g, mat(IVS, IFS, { uniforms: iu, defines: { ...d, SHADOW: 1 }, side: THREE.DoubleSide }));
     a.frustumCulled = b.frustumCulled = false; a.renderOrder = 2; this.main.add(a); this.far.add(b); this.impMesh = a;
   }
-  bake(renderer) {
+  async bake(renderer, tick) {
     const s = this.q.fs, n = this.types.length, rts = this.rt = [0, 1].map(() => {
       const r = new THREE.WebGLArrayRenderTarget(s * AZ, s * EL, n, { depthBuffer: true }), t = r.texture; t.format = THREE.RGBAFormat; t.type = THREE.UnsignedByteType; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = false; return r;
     });
     const uOut = { value: 0 }, mk = (fs, u) => mat(VS, fs, { uniforms: { ...u, uOut, uR: { value: new THREE.Vector2(0, 1e9) } }, defines: { BAKE: 1, LEAFY: 0 }, side: THREE.DoubleSide });
     const ml = mk(LEAF, this.lu), mw = mk(WOOD, this.bu), sc = new THREE.Scene(), cam = new THREE.OrthographicCamera(-1, 1, 1, -1, .1, 200), gl = renderer.getContext();
     const old = renderer.getClearColor(new THREE.Color()), oa = renderer.getClearAlpha(), ac = renderer.autoClear; renderer.autoClear = false;
-    this.types.forEach((t, li) => {
+    for (const [li,t] of this.types.entries()) {
       const small = li === 12 || li === 13, lowest = li >= 14 ? 0 : Math.max(0, (t.bole || 0) * .75); const y0 = small ? 0 : li === 8 || li === 9 || li === 10 ? 0 : lowest, y1 = t.top + .3; t.cy = (y0 + y1) / 2; t.hs = Math.max((y1 - y0) / 2, t.R) * 1.03; t.depth = clamp(t.R / t.hs, .3, 1);
-      const [gw, ge] = t.geoms[0], strip = g => { const h = new THREE.BufferGeometry(); for (const k of ['position', 'aN', 'uv', 'aX']) h.setAttribute(k, g.attributes[k]); h.setIndex(g.index); const z = new Float32Array(g.attributes.position.count * 4); h.setAttribute('iA', new THREE.BufferAttribute(z, 4)); h.setAttribute('iB', new THREE.BufferAttribute(z, 4)); return h; };
+      const [gw, ge] = t.geoms[this.q.fs <= 128 ? 1 : 0], strip = g => { const h = new THREE.BufferGeometry(); for (const k of ['position', 'aN', 'uv', 'aX']) h.setAttribute(k, g.attributes[k]); h.setIndex(g.index); const z = new Float32Array(g.attributes.position.count * 4); h.setAttribute('iA', new THREE.BufferAttribute(z, 4)); h.setAttribute('iB', new THREE.BufferAttribute(z, 4)); return h; };
       const a = new THREE.Mesh(strip(gw), mw), b = new THREE.Mesh(strip(ge), ml); a.frustumCulled = b.frustumCulled = false; sc.clear(); sc.add(a, b);
+      if (li === 0) await renderer.compileAsync(sc, cam);
       cam.left = cam.bottom = -t.hs; cam.right = cam.top = t.hs; cam.updateProjectionMatrix();
       for (const pass of [0, 1]) { const rt = rts[pass]; uOut.value = pass; renderer.setClearColor(0x000000, 0); rt.viewport.set(0, 0, s * AZ, s * EL); rt.scissorTest = false; renderer.setRenderTarget(rt, li); renderer.clear(true, true, true);
       for (let e = 0; e < EL; e++) for (let k = 0; k < AZ; k++) {
@@ -274,7 +275,8 @@ export class Forest {
         rt.viewport.set(k * s, e * s, s, s); renderer.setRenderTarget(rt, li); renderer.render(sc, cam);
       } }
       a.geometry.dispose(); b.geometry.dispose();
-    });
+      await tick(.45 + .55 * (li+1)/n);
+    }
     renderer.setRenderTarget(null); renderer.setClearColor(old, oa); renderer.autoClear = ac; ml.dispose(); mw.dispose(); U.uVDir.value.set(0, 1, 0, 0);
     // bleed-free mipmaps for the whole array
     for (const { texture: t } of rts) { const h = renderer.properties.get(t).__webglTexture; gl.bindTexture(gl.TEXTURE_2D_ARRAY, h); gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAX_LEVEL, 5); gl.generateMipmap(gl.TEXTURE_2D_ARRAY); gl.bindTexture(gl.TEXTURE_2D_ARRAY, null); } renderer.resetState();
@@ -312,6 +314,11 @@ export class Forest {
   update(cam, force) {
     const p = cam.position, q = this.q, f = cam.getWorldDirection(new V()), key = [Math.round(p.x / 3), Math.round(p.y / 3), Math.round(p.z / 3), Math.round(f.x * 10), Math.round(f.y * 10), Math.round(f.z * 10), Math.round(cam.fov)].join(); if (key === this.key && !force && !this.pending) return false; this.key = key;
     const T = this.types, S = this.C, R = q.far, n = Math.ceil(R / S), cx = Math.floor(p.x / S), cz = Math.floor(p.z / S), list = []; for (const t of T) for (const l of t.lod) l.n = 0; let ic = 0, budget = force ? 1e9 : q.gen; this.pending = false;
+    if (this.chunks.size > 4 * n * n) {
+      for (const [id, c] of this.chunks) {
+        if (Math.hypot(c.cx - p.x, c.cz - p.z) > R + 2 * S) this.chunks.delete(id);
+      }
+    }
     const half = Math.atan(Math.tan(cam.fov * Math.PI / 360) * Math.hypot(1, cam.aspect)) + .16, cosH = Math.cos(Math.min(half, 3)), [IA, IB, IC] = this.ia.map(a => a.array), r0 = q.r0, r1 = q.r1;
     for (let i = -n; i <= n; i++) for (let j = -n; j <= n; j++) { const x = (cx + i + .5) * S, z = (cz + j + .5) * S, d = Math.hypot(x - p.x, z - p.z); if (d < R + S) list.push([d, cx + i, cz + j, x, z]); } list.sort((a, b) => a[0] - b[0]);
     for (const [d, a, b, x, z] of list) {

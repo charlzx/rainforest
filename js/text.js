@@ -1,5 +1,4 @@
 // Words shown on the page. x is log10 of the view height in metres; a stage's text shows until x falls below x1.
-export const TOTAL = 13838515;
 export const STAGES = [
   { id: 'canopy', nav: 'Canopy', x: 2.35, x1: 1.35, title: 'Above the canopy', body: 'A lowland rainforest on the coast of Gabon, invented but built to scale. The crowns close at 30 to 45 metres. The river crosses a palm swamp and reaches the sea through mangroves. Zoom in on one okoumé.' },
   { id: 'crown', nav: 'Crown', x: 1.0, x1: -.05, title: 'The okoumé crown', body: 'Okoumé, Aucoumea klaineana, grows to 50 or 60 metres and needs full sun. Its crown is open, so each leaf at the top works in direct light and dry wind.' },

@@ -5,7 +5,7 @@ import { Ground, Water, Plants, sky } from './scenery.js';
 import { Life } from './life.js';
 
 export const QUALITY = {
-  low: { r0: 14, r1: 48, small: 55, far: 1500, icap: 26000, fs: 128, gen: 60, plant: 14, sh: 1024, refl: .35, msaa: 2, dpr: 1, tex: 512, rays: 0, up: 384 },
+  low: { r0: 14, r1: 48, small: 55, far: 1500, icap: 26000, fs: 128, gen: 60, plant: 14, sh: 1024, refl: .35, msaa: 2, dpr: 1, tex: 384, rays: 0, up: 384 },
   medium: { r0: 24, r1: 85, small: 85, far: 2200, icap: 60000, fs: 192, gen: 80, plant: 20, sh: 2048, refl: .5, msaa: 4, dpr: 1.25, tex: 1024, rays: 1, up: 640 },
   high: { r0: 36, r1: 125, small: 120, far: 2700, icap: 90000, fs: 256, gen: 120, plant: 26, sh: 2048, refl: .6, msaa: 4, dpr: 1.75, tex: 1024, rays: 1, up: 896 }
 };
@@ -27,9 +27,9 @@ function flock(n) { // grey parrots crossing above the canopy
 export class World {
   constructor(renderer, qn) { this.r = renderer; this.qn = qn; this.q = { ...QUALITY[qn] }; this.scene = new THREE.Scene(); this.shScene = new THREE.Scene(); this.land = new Land(); this.lastSh = [null, null]; }
   async load(tick) {
-    const q = this.q, A = 'assets/', a = this.r.capabilities.getMaxAnisotropy();
-    const [tm, tb, pm, pb, ld, ln, pd, pn, sk, wv, nz, gd, gn, bd, bn] = await Promise.all([json(A + 'trees.json'), bin(A + 'trees.bin'), json(A + 'plants.json'), bin(A + 'plants.bin'), tex(A + 'leaf_d.webp', { srgb: true }), tex(A + 'leaf_n.webp'), tex(A + 'plant_d.webp', { srgb: true }), tex(A + 'plant_n.webp'), tex(A + 'sky.webp', { mip: false }), tex(A + 'wave.png', { aniso: a }), tex(A + 'noise.png'),
-      texArray(A + 'ground_d.webp', true, q.tex), texArray(A + 'ground_n.webp', false, q.tex), texArray(A + 'bark_d.webp', true, q.tex), texArray(A + 'bark_n.webp', false, q.tex), this.land.load()]);
+    const q = this.q, A = 'assets/', image = this.qn === 'low' ? 'assets/low-' : A, a = this.r.capabilities.getMaxAnisotropy();
+    const [tm, tb, pm, pb, ld, ln, pd, pn, sk, wv, nz, gd, gn, bd, bn] = await Promise.all([json(A + 'trees.json'), bin(A + 'trees.bin'), json(A + 'plants.json'), bin(A + 'plants.bin'), tex(image + 'leaf_d.webp', { srgb: true }), tex(image + 'leaf_n.webp'), tex(image + 'plant_d.webp', { srgb: true }), tex(image + 'plant_n.webp'), tex(image + 'sky.webp', { mip: false }), tex(image + 'wave.png', { aniso: a }), tex(image + 'noise.png'),
+      texArray(image + 'ground_d.webp', true, q.tex), texArray(image + 'ground_n.webp', false, q.tex), texArray(image + 'bark_d.webp', true, q.tex), texArray(image + 'bark_n.webp', false, q.tex), this.land.load()]);
     U.uSky.value = sk; U.uWave.value = wv; U.uNoise.value = nz; const tx = this.tx = { ld, ln, pd, pn, gd, gn, bd, bn }; await tick(.1, 'Growing the trees');
     this.forest = new Forest(this.land, q); await this.forest.build(tm, tb, tx, this.r, f => tick(.1 + .7 * f, 'Growing the trees')); await tick(.85, 'Planting the understorey');
     this.ground = new Ground(tx); this.water = new Water(); this.plants = new Plants(this.land, pm, pb, tx, q); this.sky = sky(); this.birds = flock(17); this.life = new Life(this.land); this.life.woodU.uBd.value = bd; this.life.woodU.uBn.value = bn; this.scene.add(this.life.group, this.water.under, this.forest.main, this.ground.group, this.plants.group, this.birds, this.sky, this.water.mesh); this.shScene.add(this.life.shadow, this.forest.shadow, this.forest.far, this.plants.shadow);
