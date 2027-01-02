@@ -13,6 +13,19 @@ export function setupMap(dialog, land, places, visit, save, load, resume) {
     image.data.set(h < 0 ? [39,95,107,255] : [42+h*.7,86+h*.6,48+h*.35,255],i*4);
   }
   ctx.putImageData(image,0,0);
+  // Several stops share one patch of water. Offset their map pins and
+  // use the displayed position for picking, keeping world coordinates intact.
+  const pins = [];
+  for (const place of places) {
+    const x = coord(place.pos[0]), y = coord(place.pos[2]);
+    let px = x+18, py = y-18;
+    for (let i=1; pins.some(pin => Math.hypot(px-pin.px,py-pin.py)<27); i++) {
+      const radius = 26 + Math.floor(i/8)*28;
+      px = x + radius*Math.cos(i*Math.PI/4);
+      py = y + radius*Math.sin(i*Math.PI/4);
+    }
+    pins.push({x,y,px,py,place});
+  }
   const list = dialog.querySelector('#destinations');
   places.forEach((place,i) => {
     const button = document.createElement('button');
@@ -24,9 +37,9 @@ export function setupMap(dialog, land, places, visit, save, load, resume) {
     const b = canvas.getBoundingClientRect();
     const x = (e.clientX-b.left)/b.width*5200-2600;
     const z = (e.clientY-b.top)/b.height*5200-2600;
-    const near = places.find(p => Math.hypot(x-p.pos[0],z-p.pos[2]) < 140);
+    const near = pins.find(p => Math.hypot(coord(x)-p.px,coord(z)-p.py) < 13);
     dialog.close();
-    if (near) visit(near.id,true);
+    if (near) visit(near.place.id,true);
     else resume({id:'explore',pos:[x,Math.max(0,land.height(x,z))+80,z],pitch:-.6,yaw:Math.PI});
   };
   const back = dialog.querySelector('#return');
@@ -38,8 +51,11 @@ export function setupMap(dialog, land, places, visit, save, load, resume) {
     g.drawImage(terrain,0,0);
     g.font='bold 14px sans-serif';
     g.textAlign='center';
-    places.forEach(({pos},i) => {
-      const x=coord(pos[0]), y=coord(pos[2]);
+    g.strokeStyle = '#effdd9';
+    for (const {x,y,px,py} of pins) {
+      g.beginPath(); g.moveTo(x,y); g.lineTo(px,py); g.stroke();
+    }
+    pins.forEach(({px:x,py:y},i) => {
       g.fillStyle='#102515';
       g.beginPath(); g.arc(x,y,11,0,2*Math.PI); g.fill();
       g.fillStyle='#fff'; g.fillText(i+1,x,y+5);
